@@ -4,7 +4,6 @@ version = "0.4.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 documentation.workspace = true
 description = "Export vespertide table definitions into ORM-specific models"
 keywords = ["database", "migration", "schema", "orm", "sql"]
