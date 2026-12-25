@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use sea_query::{Alias, ColumnDef as SeaColumnDef, Table};
 
-use vespertide_core::{ColumnType, ComplexColumnType, TableDef};
+use vespertide_core::{ColumnType, ComplexColumnType, TableConstraint, TableDef};
 
 use crate::sql::helpers::{
     apply_column_type_with_table, build_create_enum_type_sql, build_pg_alter_column_sql,
@@ -59,6 +59,16 @@ pub(super) fn build_modify_column_type_direct(
         old_type: old_column_type(current_schema, table, column),
     };
     let mut queries = Vec::new();
+    let checks = postgres_checks_to_rebuild(&context);
+    let quoted_table = quote_ident(table, DatabaseBackend::Postgres);
+    for (name, _) in &checks {
+        // IF EXISTS: tables created by 0.3.0 and earlier have no CHECK in the
+        // database even though the model declares one.
+        push_postgres_raw(
+            &mut queries,
+            format!("ALTER TABLE {quoted_table} DROP CONSTRAINT IF EXISTS {name}"),
+        );
+    }
 
     if needs_postgres_enum_migration(&context) {
         build_postgres_enum_migration(&mut queries, &context);
@@ -66,7 +76,53 @@ pub(super) fn build_modify_column_type_direct(
         build_standard_type_modification(&mut queries, &context);
     }
 
+    for (name, expr) in &checks {
+        push_postgres_raw(
+            &mut queries,
+            format!("ALTER TABLE {quoted_table} ADD CONSTRAINT {name} CHECK ({expr})"),
+        );
+    }
+
     queries
+}
+
+/// CHECK constraints that must be dropped before the type change and added
+/// back after it, as `(quoted name, expression)`.
+///
+/// `PostgreSQL` stores the literals of a CHECK with the enum type they were
+/// compared to. `ALTER COLUMN ... TYPE` re-checks the stored expression against
+/// the new type and fails with `operator does not exist: new_type <> old_type`.
+fn postgres_checks_to_rebuild<'a>(context: &DirectBuildContext<'a>) -> Vec<(String, &'a str)> {
+    let is_enum =
+        |ty: &ColumnType| matches!(ty, ColumnType::Complex(ComplexColumnType::Enum { .. }));
+    if context.backend != DatabaseBackend::Postgres
+        || !(context.old_type.is_some_and(is_enum) || is_enum(context.new_type))
+    {
+        return Vec::new();
+    }
+    context
+        .current_schema
+        .iter()
+        .filter(|table| table.name == context.table)
+        .flat_map(|table| &table.constraints)
+        .filter_map(|constraint| match constraint {
+            TableConstraint::Check { name, expr, .. } if mentions(expr, context.column) => {
+                Some((quote_ident(name, DatabaseBackend::Postgres), expr.as_str()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether `expr` contains `column` as a whole word. A word inside a string
+/// literal also counts: rebuilding one CHECK too many is harmless, missing one
+/// fails the migration.
+fn mentions(expr: &str, column: &str) -> bool {
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let (expr, column) = (expr.to_lowercase(), column.to_lowercase());
+    expr.match_indices(&column).any(|(start, found)| {
+        !expr[..start].ends_with(is_word) && !expr[start + found.len()..].starts_with(is_word)
+    })
 }
 
 fn old_column_type<'a>(
@@ -244,5 +300,99 @@ fn drop_old_enum_type_if_needed(queries: &mut Vec<BuiltQuery>, context: &DirectB
             let old_type_name = quote_ident(&old_type_name, DatabaseBackend::Postgres);
             push_postgres_raw(queries, format!("DROP TYPE {old_type_name}"));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+    use vespertide_core::{CheckViolationStrategy, EnumValues, SimpleColumnType};
+
+    use super::*;
+    use crate::test_support::col;
+
+    fn state(values: &[&str]) -> ColumnType {
+        ColumnType::Complex(ComplexColumnType::Enum {
+            name: "state".into(),
+            values: EnumValues::String(values.iter().map(|v| (*v).to_string()).collect()),
+        })
+    }
+
+    /// A table with one CHECK on the enum column and one that has nothing to do with it.
+    fn item(state_type: ColumnType) -> Vec<TableDef> {
+        let check = |name: &str, expr: &str| TableConstraint::Check {
+            name: name.into(),
+            expr: expr.into(),
+            strategy: CheckViolationStrategy::default(),
+        };
+        vec![TableDef {
+            name: "item".into(),
+            description: None,
+            columns: vec![
+                col("state", state_type),
+                col("size", ColumnType::Simple(SimpleColumnType::Integer)),
+            ],
+            constraints: vec![
+                check("closed_has_size", "state <> 'closed' OR size > 0"),
+                check("size_is_small", "size < 100"),
+            ],
+        }]
+    }
+
+    fn sql(backend: DatabaseBackend, old: ColumnType, new: &ColumnType) -> Vec<String> {
+        build_modify_column_type_direct(backend, "item", "state", new, None, &item(old))
+            .iter()
+            .map(|query| query.build(backend))
+            .filter(|sql| !sql.is_empty())
+            .collect()
+    }
+
+    #[rstest]
+    #[case::values(state(&["open", "closed", "archived"]))]
+    #[case::to_text(ColumnType::Simple(SimpleColumnType::Text))]
+    fn postgres_rebuilds_the_checks_of_an_enum_column(#[case] new: ColumnType) {
+        let sql = sql(DatabaseBackend::Postgres, state(&["open", "closed"]), &new);
+        assert_eq!(
+            sql.first().map(String::as_str),
+            Some(r#"ALTER TABLE "item" DROP CONSTRAINT IF EXISTS "closed_has_size""#)
+        );
+        assert_eq!(
+            sql.last().map(String::as_str),
+            Some(
+                r#"ALTER TABLE "item" ADD CONSTRAINT "closed_has_size" CHECK (state <> 'closed' OR size > 0)"#
+            )
+        );
+        assert!(!sql.join(";").contains("size_is_small"), "{sql:?}");
+    }
+
+    #[rstest]
+    #[case::mysql(
+        DatabaseBackend::MySql,
+        state(&["open", "closed"]),
+        state(&["open", "closed", "archived"])
+    )]
+    #[case::no_enum(
+        DatabaseBackend::Postgres,
+        ColumnType::Simple(SimpleColumnType::Integer),
+        ColumnType::Simple(SimpleColumnType::BigInt)
+    )]
+    fn other_changes_leave_checks_alone(
+        #[case] backend: DatabaseBackend,
+        #[case] old: ColumnType,
+        #[case] new: ColumnType,
+    ) {
+        let sql = sql(backend, old, &new).join(";");
+        assert!(!sql.contains("CONSTRAINT"), "{sql}");
+    }
+
+    #[rstest]
+    #[case("state <> 'closed'", true)]
+    #[case("\"State\" = 'open'", true)]
+    #[case("size > 0 AND state='open'", true)]
+    #[case("estate = 1", false)]
+    #[case("state_code = 1", false)]
+    #[case("size > 0", false)]
+    fn a_column_is_found_as_a_whole_word(#[case] expr: &str, #[case] found: bool) {
+        assert_eq!(mentions(expr, "state"), found);
     }
 }

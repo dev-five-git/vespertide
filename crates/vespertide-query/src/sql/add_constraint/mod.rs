@@ -1111,7 +1111,8 @@ mod tests {
                 },
             },
         ];
-        let clauses = crate::sql::helpers::extract_check_clauses(&constraints);
+        let clauses =
+            crate::sql::helpers::extract_check_clauses(DatabaseBackend::Sqlite, &constraints);
         assert_eq!(clauses.len(), 2);
         assert!(clauses[0].contains("chk1"));
         assert!(clauses[1].contains("chk2"));
@@ -1132,7 +1133,8 @@ mod tests {
                 },
             },
         ];
-        let clauses = crate::sql::helpers::extract_check_clauses(&constraints);
-        assert_eq!(clauses, [] as [std::string::String; 0]);
+        let clauses =
+            crate::sql::helpers::extract_check_clauses(DatabaseBackend::Sqlite, &constraints);
+        assert!(clauses.is_empty());
     }
 }
