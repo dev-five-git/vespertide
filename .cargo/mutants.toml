@@ -25,6 +25,12 @@ exclude_re = [
     # gate. The pure helpers in runtime.rs (timeout SQL, version-id collection,
     # blob splitting) remain in scope.
     "run_embedded_migrations",
+    # The steps run_embedded_migrations_with_options is made of. Covered end to
+    # end by tests/runtime-sqlite, which mutants does not run because it is
+    # outside the workspace. Their decisions (has_pending, newly_dangling,
+    # rebuilds_table) are separate functions and stay in scope.
+    "(in|replace) (apply_pending|suspend_foreign_keys|resume_foreign_keys|count_dangling_references)\\b",
+    "vespertide/src/runtime[.]rs:[0-9]+:[0-9]+: replace query -> ",
     # E1: cmd_export's seq-vs-parallel dispatch threshold (`len() < THRESHOLD`)
     # is perf-only — both branches (.iter().map vs .par_iter().map) produce
     # byte-identical output (render_export_entity is deterministic; ORM output

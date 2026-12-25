@@ -392,8 +392,7 @@ async fn apply_pending(
         eprintln!("[vespertide] Current database version: {version}");
     }
 
-    let has_pending = migrations.iter().any(|m| m.version > version);
-    let dangling_before = if check_references && has_pending {
+    let dangling_before = if check_references && has_pending(migrations, version) {
         // A schema whose keys cannot be checked at all is left as it was.
         count_dangling_references(txn).await.ok()
     } else {
@@ -457,20 +456,30 @@ async fn apply_pending(
 
     if let Some(before) = dangling_before {
         let after = count_dangling_references(txn).await?;
-        if after > before {
+        if let Some(left) = newly_dangling(before, after) {
             return Err(MigrationError::Database {
                 message: format!(
-                    "Migration leaves {} dangling foreign key reference(s); nothing was applied. \
+                    "Migration leaves {left} dangling foreign key reference(s); nothing was applied. \
                      Foreign keys are not enforced while SQLite tables are rebuilt, so rows removed \
                      by the same migration do not cascade. Run `PRAGMA foreign_key_check` after \
-                     removing those rows, or split the migration.",
-                    after - before
+                     removing those rows, or split the migration."
                 ),
                 source: None,
             });
         }
     }
     Ok(())
+}
+
+fn has_pending(migrations: &[EmbeddedMigration], applied: u32) -> bool {
+    migrations
+        .iter()
+        .any(|migration| migration.version > applied)
+}
+
+/// How many references dangle that did not before, if any.
+fn newly_dangling(before: usize, after: usize) -> Option<usize> {
+    after.checked_sub(before).filter(|left| *left != 0)
 }
 
 fn collect_version_ids(rows: &[QueryResult]) -> std::collections::HashMap<u32, String> {
@@ -504,7 +513,8 @@ mod tests {
 
     use super::{
         EmbeddedMigration, MigrationRuntimeOptions, collect_version_ids, database_error,
-        identifier_quote, in_txn_timeout_sql, pre_txn_timeout_sql, rebuilds_table, split_sql_blob,
+        has_pending, identifier_quote, in_txn_timeout_sql, newly_dangling, pre_txn_timeout_sql,
+        rebuilds_table, split_sql_blob,
     };
 
     #[test]
@@ -515,6 +525,22 @@ mod tests {
             "ALTER TABLE \"user\" RENAME TO \"account\";\0DROP TABLE \"post\";\0"
         ));
         assert!(!rebuilds_table(""));
+    }
+
+    #[test]
+    fn only_newer_versions_are_pending() {
+        let migrations = [1, 2].map(|v| EmbeddedMigration::new(v, "", "", "", "", ""));
+        assert!(has_pending(&migrations, 1));
+        assert!(!has_pending(&migrations, 2));
+        assert!(!has_pending(&migrations, 3));
+        assert!(!has_pending(&[], 0));
+    }
+
+    #[test]
+    fn only_new_dangling_references_count() {
+        assert_eq!(newly_dangling(1, 3), Some(2));
+        assert_eq!(newly_dangling(2, 2), None);
+        assert_eq!(newly_dangling(3, 1), None);
     }
 
     #[test]
