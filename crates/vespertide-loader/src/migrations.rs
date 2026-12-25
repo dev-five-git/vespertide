@@ -140,7 +140,7 @@ mod tests {
         write_default_config(temp_dir.path().join("vespertide.json"));
 
         let result = load_migrations(&VespertideConfig::default()).unwrap();
-        assert!(result.is_empty());
+        assert_eq!(result, [] as [vespertide_core::MigrationPlan; 0]);
     }
 
     #[test]

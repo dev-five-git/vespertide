@@ -389,6 +389,7 @@ impl LanguageServer for Backend {
             .or_else(|| initialize_root_uri(&params).map(|uri| uri.as_str().to_string()));
         let root_for_log = root.as_deref().unwrap_or("<none>");
         let client_name = params.client_info.as_ref().map(|c| c.name.as_str());
+        #[cfg(not(tarpaulin_include))] // reason: tracing macro expansion
         tracing::info!(
             target: "vespertide_lsp::handler",
             root = root_for_log,
@@ -399,6 +400,7 @@ impl LanguageServer for Backend {
         self.refresh_workspace_tables_from_initialize(&params);
         let discovered = self.workspace_tables.names();
         let disk_table_count = discovered.len();
+        #[cfg(not(tarpaulin_include))] // reason: tracing macro expansion
         tracing::info!(
             target: "vespertide_lsp::handler",
             disk_table_count,
@@ -498,6 +500,7 @@ impl LanguageServer for Backend {
         // editor's own save / change notifications.
         let registration = crate::watched_files::build_registration();
         if let Err(err) = self.client.register_capability(vec![registration]).await {
+            #[cfg(not(tarpaulin_include))] // reason: tracing macro expansion
             tracing::warn!(
                 target: "vespertide_lsp::handler",
                 error = %err,
@@ -609,6 +612,7 @@ impl LanguageServer for Backend {
 
         self.workspace_tables.refresh(&root);
         let change_count = params.changes.len();
+        #[cfg(not(tarpaulin_include))] // reason: tracing macro expansion
         tracing::info!(
             target: "vespertide_lsp::handler",
             changes = change_count,
@@ -683,6 +687,7 @@ impl LanguageServer for Backend {
         let language_for_log = td.language_id.as_str();
         let version_for_log = td.version;
         let bytes_for_log = td.text.len();
+        #[cfg(not(tarpaulin_include))] // reason: tracing macro expansion
         tracing::info!(
             target: "vespertide_lsp::handler",
             uri = %uri_for_log,
@@ -707,6 +712,7 @@ impl LanguageServer for Backend {
             let uri_for_log = uri.as_str();
             let version_for_log = td.version;
             let bytes_for_log = change.text.len();
+            #[cfg(not(tarpaulin_include))] // reason: tracing macro expansion
             tracing::debug!(
                 target: "vespertide_lsp::handler",
                 uri = %uri_for_log,
@@ -725,6 +731,7 @@ impl LanguageServer for Backend {
     async fn did_save(&self, params: DidSaveTextDocumentParams) {
         let uri = params.text_document.uri;
         let uri_for_log = uri.as_str();
+        #[cfg(not(tarpaulin_include))] // reason: tracing macro expansion
         tracing::info!(
             target: "vespertide_lsp::handler",
             uri = %uri_for_log,
@@ -738,6 +745,7 @@ impl LanguageServer for Backend {
     async fn did_close(&self, params: DidCloseTextDocumentParams) {
         let uri = params.text_document.uri;
         let uri_for_log = uri.as_str();
+        #[cfg(not(tarpaulin_include))] // reason: tracing macro expansion
         tracing::info!(
             target: "vespertide_lsp::handler",
             uri = %uri_for_log,

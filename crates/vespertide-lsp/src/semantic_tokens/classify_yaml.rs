@@ -393,6 +393,7 @@ mod tests {
     )]
     #[case::default_scalar("name: u\ncolumns:\n  - name: x\n    type: text\n    default: \"hello\"\n", YamlExpectation::TokenAt { needle: "default: \"hello\"", offset: 10, token_type: TokenIdx::String, token_modifiers: 0 })]
     #[case::foreign_key_on_delete("name: p\ncolumns:\n  - name: a\n    type: integer\n    foreign_key:\n      ref_table: u\n      ref_columns: [id]\n      on_delete: cascade\n", YamlExpectation::TokenAt { needle: "on_delete: cascade", offset: 11, token_type: TokenIdx::EnumMember, token_modifiers: 0 })]
+    #[case::foreign_key_on_update("name: p\ncolumns:\n  - name: a\n    type: integer\n    foreign_key:\n      ref_table: u\n      ref_columns: [id]\n      on_update: cascade\n", YamlExpectation::TokenAt { needle: "on_update: cascade", offset: 11, token_type: TokenIdx::EnumMember, token_modifiers: 0 })]
     #[case::columns_non_mapping_item("name: u\ncolumns:\n  - foo\n", YamlExpectation::NoPanic)]
     #[case::enum_values("name: u\ncolumns:\n  - name: s\n    type:\n      kind: enum\n      name: st\n      values: [active, banned]\n", YamlExpectation::EnumMembers(&["active", "banned"]))]
     #[case::ref_columns_flow("name: p\ncolumns:\n  - name: a\n    type: integer\n    foreign_key:\n      ref_table: u\n      ref_columns: [id, email]\n", YamlExpectation::RefColumns(&["id", "email"]))]

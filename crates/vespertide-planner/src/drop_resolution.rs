@@ -218,8 +218,7 @@ fn resolve_table_drop(
     let baseline_columns: Vec<&str> = baseline
         .iter()
         .find(|t| t.name == table)
-        .map(|t| t.columns.iter().map(|c| c.name.as_str()).collect())
-        .unwrap_or_default();
+        .map_or_default(|t| t.columns.iter().map(|c| c.name.as_str()).collect());
 
     let mut candidates: Vec<RenameCandidate> = plan
         .actions

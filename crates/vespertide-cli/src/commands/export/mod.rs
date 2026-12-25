@@ -353,6 +353,9 @@ async fn load_models_recursive(base: &Path) -> Result<Vec<(TableDef, PathBuf)>> 
         return Ok(out);
     }
     walk_models(base, base, &mut out).await?;
+    // Directory entries come in file-system order. Sort, so the same models
+    // give the same files on every machine.
+    out.sort_by(|(_, a), (_, b)| a.cmp(b));
     Ok(out)
 }
 

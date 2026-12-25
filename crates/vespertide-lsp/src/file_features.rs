@@ -342,7 +342,7 @@ fn unwrap_yaml(node: tree_sitter::Node<'_>) -> tree_sitter::Node<'_> {
 mod tests {
     use super::*;
     use crate::parser::{DocumentFormat, ParserPool};
-    use crate::test_support::parse_json;
+    use crate::test_support::{parse_json, parse_yaml};
     use rstest::rstest;
 
     fn find_empty_yaml_wrapper(node: tree_sitter::Node<'_>) -> Option<tree_sitter::Node<'_>> {
@@ -540,5 +540,31 @@ mod tests {
         let cursor = src.find(r#""id""#).unwrap() + 1;
 
         assert!(compute_selection_ranges(Some(&tree), cursor).len() >= 2);
+    }
+
+    #[rstest]
+    #[case::plain("email")]
+    #[case::double_quoted("\"email\"")]
+    #[case::single_quoted("'email'")]
+    fn document_highlight_covers_every_yaml_scalar_style(#[case] written: &str) {
+        let src = format!(
+            "name: u\ncolumns:\n  - name: {written}\n    type: text\n  - name: copy\n    foreign_key:\n      ref_table: user\n      ref_columns:\n        - {written}\n"
+        );
+        let tree = parse_yaml(&src);
+        let cursor = src.find("email").unwrap() + 1;
+
+        let hits = compute_document_highlight(&src, Some(&tree), cursor);
+
+        let found: Vec<_> = hits
+            .iter()
+            .map(|hit| (&src[hit.byte_range.clone()], hit.kind))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("email", DomainDocumentHighlightKind::Read),
+                ("email", DomainDocumentHighlightKind::Reference),
+            ]
+        );
     }
 }

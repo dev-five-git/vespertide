@@ -1133,6 +1133,6 @@ mod tests {
             },
         ];
         let clauses = crate::sql::helpers::extract_check_clauses(&constraints);
-        assert!(clauses.is_empty());
+        assert_eq!(clauses, [] as [std::string::String; 0]);
     }
 }

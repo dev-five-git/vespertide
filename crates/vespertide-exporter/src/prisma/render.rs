@@ -51,7 +51,7 @@ pub(super) fn render_model(
     lines.push(format!("model {model_name} {{"));
 
     let pk = crate::constraint_scan::primary_key(&table.constraints);
-    let pk_cols = pk.map(TableConstraint::columns).unwrap_or_default();
+    let pk_cols = pk.map_or_default(TableConstraint::columns);
     let pk_auto_increment = matches!(
         pk,
         Some(TableConstraint::PrimaryKey {
