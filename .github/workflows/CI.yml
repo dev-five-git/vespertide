@@ -549,7 +549,7 @@ jobs:
           extension-name: vespertide
           extension-path: extensions/vespertide
           push-to: dev-five-git/extensions
-          tag-name: zed-extension-v${{ steps.ver.outputs.version }}
+          tag: zed-extension-v${{ steps.ver.outputs.version }}
         env:
           COMMITTER_TOKEN: ${{ secrets.ZED_EXTENSIONS_TOKEN }}
 
