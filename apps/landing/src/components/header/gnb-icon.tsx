@@ -1,5 +1,5 @@
 import { Box } from '@devup-ui/react'
-import { ComponentProps } from 'react'
+import type { PropsOf } from '@/types/props-of'
 
 export interface GnbIconProps {
   icon:
@@ -16,7 +16,7 @@ export interface GnbIconProps {
 export function GnbIcon({
   icon,
   ...props
-}: GnbIconProps & ComponentProps<typeof Box<'div'>>) {
+}: GnbIconProps & PropsOf<typeof Box<'div'>>) {
   return (
     <Box
       bg="$title"

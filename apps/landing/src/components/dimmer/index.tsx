@@ -1,7 +1,8 @@
 'use client'
 import { Box, keyframes } from '@devup-ui/react'
 import clsx from 'clsx'
-import { ComponentProps, useState } from 'react'
+import { useState } from 'react'
+import type { PropsOf } from '@/types/props-of'
 
 export const dim = keyframes({
   from: {
@@ -25,7 +26,7 @@ export function Dimmer({
   dimmed = false,
   className,
   ...props
-}: { dimmed?: boolean } & ComponentProps<typeof Box<'div'>>) {
+}: { dimmed?: boolean } & PropsOf<typeof Box<'div'>>) {
   const [innerDimmed, setInnerDimmed] = useState(false)
   const render = dimmed || innerDimmed
   return (

@@ -1,5 +1,6 @@
 import { Box, Flex, globalCss, Text } from '@devup-ui/react'
-import type { ComponentProps, ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import type { PropsOf } from '@/types/props-of'
 
 globalCss({
   '.shiki, .shiki span': {
@@ -28,7 +29,7 @@ export function CodeWindow({
   title: ReactNode
   tabs?: ReactNode
   children: ReactNode
-} & Omit<ComponentProps<typeof Box<'div'>>, 'title'>) {
+} & Omit<PropsOf<typeof Box<'div'>>, 'title'>) {
   return (
     <Box
       bg="$cardBase"

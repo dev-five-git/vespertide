@@ -1,12 +1,12 @@
 'use client'
 
 import { Center } from '@devup-ui/react'
-import { ComponentProps } from 'react'
+import type { PropsOf } from '@/types/props-of'
 
 import { useSearchContext } from '../search/provider'
 import { useHeader } from './header-provider'
 
-export function HeaderContainer(props: ComponentProps<typeof Center<'div'>>) {
+export function HeaderContainer(props: PropsOf<typeof Center<'div'>>) {
   const { transparent } = useHeader()
   const { dimmed } = useSearchContext()
   return (

@@ -1,11 +1,12 @@
 'use client'
 import { VStack } from '@devup-ui/react'
-import { ComponentProps, MouseEvent } from 'react'
+import { MouseEvent } from 'react'
+import type { PropsOf } from '@/types/props-of'
 
 import { useSheet } from '../sheet'
 
 export function SideMenuClickDetector(
-  props: ComponentProps<typeof VStack<'div'>>,
+  props: PropsOf<typeof VStack<'div'>>,
 ) {
   const { setIsOpen } = useSheet()
   const handleClick = (e: MouseEvent) => {

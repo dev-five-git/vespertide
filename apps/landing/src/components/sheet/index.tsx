@@ -13,6 +13,7 @@ import {
   useEffect,
   useState,
 } from 'react'
+import type { PropsOf } from '@/types/props-of'
 
 import { SheetContainerAnimator } from './container-animator'
 
@@ -73,7 +74,7 @@ export function SheetTrigger({
   asChild,
   children,
   ...props
-}: ComponentProps<typeof Button<'button'>> & { asChild?: boolean }) {
+}: PropsOf<typeof Button<'button'>> & { asChild?: boolean }) {
   const { setIsOpen } = useSheet()
 
   if (asChild) {

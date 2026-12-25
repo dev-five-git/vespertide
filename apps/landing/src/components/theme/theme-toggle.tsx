@@ -1,9 +1,9 @@
 'use client'
 
 import { Button, setTheme, useTheme } from '@devup-ui/react'
-import { ComponentProps } from 'react'
+import type { PropsOf } from '@/types/props-of'
 
-export function ThemeToggle(props: ComponentProps<typeof Button<'button'>>) {
+export function ThemeToggle(props: PropsOf<typeof Button<'button'>>) {
   const theme = useTheme() as 'light' | 'dark' | null
   return (
     <Button
