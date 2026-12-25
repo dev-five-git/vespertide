@@ -48,6 +48,10 @@ fn load_models_recursive(dir: &Path, tables: &mut Vec<TableDef>) -> Result<()> {
     Ok(())
 }
 
+/// Every model file below `dir`, in path order.
+///
+/// `read_dir` returns entries in whatever order the file system keeps them, so
+/// without sorting the same models give a different order on macOS and Linux.
 fn collect_model_paths(dir: &Path) -> Result<Vec<PathBuf>> {
     let entries =
         fs::read_dir(dir).with_context(|| format!("read models directory: {}", dir.display()))?;
@@ -73,6 +77,7 @@ fn collect_model_paths(dir: &Path) -> Result<Vec<PathBuf>> {
         }
     }
 
+    paths.sort_unstable();
     Ok(paths)
 }
 
@@ -273,6 +278,23 @@ mod tests {
         names.sort();
 
         assert_eq!(names, ["orders", "users"]);
+    }
+
+    #[test]
+    fn model_paths_come_in_path_order() {
+        let tmp = tempdir().unwrap();
+        for dir in ["b", "z"] {
+            fs::create_dir(tmp.path().join(dir)).unwrap();
+        }
+        let written = ["z/a.json", "c.json", "b/z.yaml", "a.json", "b/a.json"];
+        for file in written {
+            fs::write(tmp.path().join(file), "").unwrap();
+        }
+
+        let paths = collect_model_paths(tmp.path()).unwrap();
+
+        let expected = ["a.json", "b/a.json", "b/z.yaml", "c.json", "z/a.json"];
+        assert_eq!(paths, expected.map(|file| tmp.path().join(file)));
     }
 
     #[test]

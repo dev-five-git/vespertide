@@ -193,7 +193,7 @@ mod tests {
 
         // MySQL and SQLite should have empty DROP TYPE
         let drop_type_mysql = result[1].build(DatabaseBackend::MySql);
-        assert!(drop_type_mysql.is_empty());
+        assert_eq!(drop_type_mysql, "");
     }
 
     #[test]

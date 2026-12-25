@@ -40,6 +40,11 @@ deny = [
 db-path = "$CARGO_HOME/advisory-dbs"
 db-urls = ["https://github.com/rustsec/advisory-db"]
 yanked = "warn"
+ignore = [
+    # Unmaintained, no known vulnerability. Comes from `serde_yaml`, which only
+    # reads the user's own model and migration files. Remove with #217.
+    { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml is unmaintained; serde_yaml replacement tracked in #217" },
+]
 
 [sources]
 unknown-registry = "warn"

@@ -35,7 +35,7 @@ fn truncated_json_emits_diagnostic() {
     let tree = pool.parse(text, DocumentFormat::Json);
     let diags = compute_diagnostics(text, DocumentFormat::Json, tree.as_ref());
 
-    assert!(!diags.is_empty());
+    assert_ne!(diags, [] as [vespertide_lsp::DomainDiagnostic; 0]);
 }
 
 #[test]

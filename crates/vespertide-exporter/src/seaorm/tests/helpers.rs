@@ -20,7 +20,7 @@ fn test_render_indexes() {
         },
     ];
     render_indexes_and_uniques(&mut lines, &constraints);
-    assert!(!lines.is_empty());
+    assert_ne!(lines, [] as [std::string::String; 0]);
     assert!(lines.iter().any(|l| l.contains("idx_users_email")));
     assert!(lines.iter().any(|l| l.contains("idx_users_name_email")));
 }

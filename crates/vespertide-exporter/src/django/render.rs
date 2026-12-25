@@ -115,9 +115,8 @@ fn render_entity_part(
 
     // Column order (not just membership) matters for CompositePrimaryKey's
     // positional args, so capture it separately from the `pk_columns` set.
-    let pk_columns_ordered = primary_key(&table.constraints)
-        .map(TableConstraint::columns)
-        .unwrap_or_default();
+    let pk_columns_ordered =
+        primary_key(&table.constraints).map_or_default(TableConstraint::columns);
 
     let single_unique_cols = single_column_uniques(&table.constraints);
     let fk_map = single_column_fk_details(&table.constraints);
