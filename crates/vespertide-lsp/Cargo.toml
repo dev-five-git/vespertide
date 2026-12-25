@@ -4,7 +4,6 @@ version = "0.4.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 documentation.workspace = true
 description = "Language Server Protocol implementation for Vespertide schema files"
 keywords = ["lsp", "vespertide", "schema", "database"]
