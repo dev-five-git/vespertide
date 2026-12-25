@@ -505,7 +505,9 @@ fn arb_comment() -> impl Strategy<Value = String> {
 
 fn arb_check_expr() -> impl Strategy<Value = String> {
     (
-        arb_safe_ident(),
+        // The column is not quoted, so it must not be a reserved word
+        // (`is > 0`). `_c` rules that out like `_d` in `arb_default_string`.
+        arb_safe_ident().prop_map(|ident| format!("{ident}_c")),
         prop_oneof![Just(">"), Just(">="), Just("<"), Just("<=")],
         0_i32..=100,
     )
@@ -678,6 +680,13 @@ mod tests {
         #[test]
         fn arb_sql_produces_select_one_alias(sql in arb_sql()) {
             prop_assert!(sql.starts_with("SELECT 1 AS "));
+        }
+
+        /// A bare reserved word is a syntax error, which failed the parser
+        /// tests at random.
+        #[test]
+        fn arb_check_expr_never_names_a_reserved_word(expr in arb_check_expr()) {
+            prop_assert!(expr.split(' ').next().is_some_and(|column| column.ends_with("_c")));
         }
     }
 }
