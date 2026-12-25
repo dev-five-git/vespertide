@@ -12,6 +12,10 @@
     "apps/vscode-extension/package.json": "echo skip npm publish for vscode-extension - shipped via vsce in the vscode-release job",
     "bridge/node/package.json": "echo skip npm publish here - published by the node-publish job"
   },
+  "publishDryRun": {
+    "apps/vscode-extension/package.json": "echo skip dry-run for vscode-extension - packaged by the vscode-release job",
+    "bridge/node/package.json": "echo skip dry-run here - the addon is built and published by the node-publish job"
+  },
   "updateOn": {
     "crates/*": [
       "bridge/node/package.json"
