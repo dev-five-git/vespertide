@@ -1,1 +1,0 @@
-{"changes":{"crates/vespertide-core/Cargo.toml":"Patch"},"note":"시험용 생성기(arbitrary)가 CHECK의 칸 이름으로 예약어를 만들지 않는다. SQL 문법 시험이 드물게 무작위로 실패하던 것을 막는다.","date":"2026-12-25T13:36:45.260Z"}
