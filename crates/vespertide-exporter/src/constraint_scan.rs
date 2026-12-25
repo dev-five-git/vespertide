@@ -267,9 +267,7 @@ pub(crate) fn collect_back_relations(target_table: &str, schema: &[TableDef]) ->
             // per target key: its FK columns are exactly its own PK, or a
             // unique covers exactly that set.
             let fk_set: HashSet<&str> = fk_cols.iter().map(ColumnName::as_str).collect();
-            let pk_cols = primary_key(&source.constraints)
-                .map(TableConstraint::columns)
-                .unwrap_or_default();
+            let pk_cols = primary_key(&source.constraints).map_or_default(TableConstraint::columns);
             let is_one_to_one = pk_cols.len() == fk_set.len()
                 && pk_cols.iter().all(|c| fk_set.contains(c.as_str()))
                 || source.constraints.iter().any(|c| {

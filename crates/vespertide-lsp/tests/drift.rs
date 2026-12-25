@@ -55,7 +55,7 @@ fn no_config_no_drift() {
     let docs = DocumentStore::new();
     let drifts = compute_drift(tmp.path(), &idx, &docs);
 
-    assert!(drifts.is_empty());
+    assert_eq!(drifts, [] as [vespertide_lsp::DomainDrift; 0]);
 }
 
 // -----------------------------------------------------------------------------

@@ -397,7 +397,7 @@ mod tests {
     #[test]
     fn split_sql_blob_empty_input_yields_no_segments() {
         let sqls: Vec<_> = split_sql_blob("").collect();
-        assert!(sqls.is_empty());
+        assert_eq!(sqls, [] as [&str; 0]);
     }
 
     #[test]
@@ -528,14 +528,14 @@ mod tests {
     fn pre_txn_timeout_sql_postgres_emits_nothing() {
         let opts = MigrationRuntimeOptions::from_millis(Some(500), Some(1000));
         let sqls = pre_txn_timeout_sql(DatabaseBackend::Postgres, opts);
-        assert!(sqls.is_empty());
+        assert_eq!(sqls, [] as [std::string::String; 0]);
     }
 
     #[test]
     fn pre_txn_timeout_sql_mysql_emits_nothing() {
         let opts = MigrationRuntimeOptions::from_millis(Some(500), Some(1000));
         let sqls = pre_txn_timeout_sql(DatabaseBackend::MySql, opts);
-        assert!(sqls.is_empty());
+        assert_eq!(sqls, [] as [std::string::String; 0]);
     }
 
     #[test]
@@ -549,13 +549,13 @@ mod tests {
     fn pre_txn_timeout_sql_sqlite_without_lock_emits_nothing() {
         let opts = MigrationRuntimeOptions::from_millis(None, Some(9999));
         let sqls = pre_txn_timeout_sql(DatabaseBackend::Sqlite, opts);
-        assert!(sqls.is_empty());
+        assert_eq!(sqls, [] as [std::string::String; 0]);
     }
 
     #[test]
     fn pre_txn_timeout_sql_sqlite_default_emits_nothing() {
         let sqls = pre_txn_timeout_sql(DatabaseBackend::Sqlite, MigrationRuntimeOptions::default());
-        assert!(sqls.is_empty());
+        assert_eq!(sqls, [] as [std::string::String; 0]);
     }
 
     // -- in_txn_timeout_sql ------------------------------------------------
@@ -593,7 +593,7 @@ mod tests {
             DatabaseBackend::Postgres,
             MigrationRuntimeOptions::default(),
         );
-        assert!(sqls.is_empty());
+        assert_eq!(sqls, [] as [std::string::String; 0]);
     }
 
     #[test]
@@ -645,7 +645,7 @@ mod tests {
     #[test]
     fn in_txn_timeout_sql_mysql_default_emits_nothing() {
         let sqls = in_txn_timeout_sql(DatabaseBackend::MySql, MigrationRuntimeOptions::default());
-        assert!(sqls.is_empty());
+        assert_eq!(sqls, [] as [std::string::String; 0]);
     }
 
     #[test]
@@ -653,7 +653,7 @@ mod tests {
         // SQLite lock is handled pre-transaction; no statement timeout.
         let opts = MigrationRuntimeOptions::from_millis(Some(500), Some(2000));
         let sqls = in_txn_timeout_sql(DatabaseBackend::Sqlite, opts);
-        assert!(sqls.is_empty());
+        assert_eq!(sqls, [] as [std::string::String; 0]);
     }
 
     // -- collect_version_ids -----------------------------------------------

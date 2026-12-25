@@ -449,15 +449,19 @@ mod tests {
         assert_eq!(tok.token_modifiers, ModIdx::Definition as u32);
     }
 
-    #[test]
-    fn on_delete_action_is_enum_member() {
-        let src = r#"{"name":"p","columns":[{"name":"a","type":"integer","foreign_key":{"ref_table":"u","ref_columns":["id"],"on_delete":"cascade"}}]}"#;
-        let tokens = classify_src(src);
-        let action_start = src.find(r#""on_delete":"cascade""#).unwrap() + 13;
+    #[rstest]
+    #[case::on_delete("on_delete")]
+    #[case::on_update("on_update")]
+    fn referential_action_is_enum_member(#[case] key: &str) {
+        let src = format!(
+            r#"{{"name":"p","columns":[{{"name":"a","type":"integer","foreign_key":{{"ref_table":"u","ref_columns":["id"],"{key}":"cascade"}}}}]}}"#
+        );
+        let tokens = classify_src(&src);
+        let action_start = src.find(r#""cascade""#).unwrap() + 1;
         let tok = tokens
             .iter()
             .find(|t| t.byte_range.start == action_start)
-            .expect("on_delete token");
+            .expect("action token");
         assert_eq!(tok.token_type, TokenIdx::EnumMember as u32);
     }
 

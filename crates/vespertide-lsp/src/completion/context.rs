@@ -817,6 +817,20 @@ mod tests {
         }
     }
 
+    #[rstest]
+    #[case::nullable("nullable", Context::Nullable)]
+    #[case::primary_key("primary_key", Context::PrimaryKey)]
+    #[case::unique("unique", Context::Unique)]
+    #[case::on_delete("on_delete", Context::OnDeleteAction)]
+    #[case::on_update("on_update", Context::OnUpdateAction)]
+    #[case::ref_table("ref_table", Context::RefTable)]
+    fn simple_values_map_to_their_own_context(#[case] key: &str, #[case] expected: Context) {
+        let src = r#"{"name":"u","columns":[{"name":"x","type":"integer","nullable":true,"primary_key":true,"unique":true,"foreign_key":{"ref_table":"team","on_delete":"cascade","on_update":"cascade"}}]}"#;
+        let needle = format!(r#""{key}":"#);
+
+        assert_eq!(detect_json(src, &needle, needle.len() + 2), expected);
+    }
+
     #[test]
     fn expr_key_outside_constraints_is_not_check_context() {
         let src = r#"{"name":"u","expr":"id > 0","columns":[{"name":"id","type":"integer"}]}"#;

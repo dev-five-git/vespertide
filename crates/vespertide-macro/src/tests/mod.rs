@@ -73,7 +73,7 @@ fn test_macro_parsing_valid_input() {
     let output = expand(input);
     let output_str = output.to_string();
     // Should produce output (either success or migration loading error)
-    assert!(!output_str.is_empty());
+    assert_ne!(output_str, "");
     // If error, it should mention "Failed to load"
     // If success, it should contain "async"
     assert!(
@@ -88,7 +88,7 @@ fn test_macro_parsing_with_version_table() {
         r#"pool, version_table = "custom_versions""#.parse().unwrap();
     let output = expand(input);
     let output_str = output.to_string();
-    assert!(!output_str.is_empty());
+    assert_ne!(output_str, "");
 }
 
 #[test]
@@ -96,7 +96,7 @@ fn test_macro_parsing_trailing_comma() {
     let input: proc_macro2::TokenStream = "pool,".parse().unwrap();
     let output = expand(input);
     let output_str = output.to_string();
-    assert!(!output_str.is_empty());
+    assert_ne!(output_str, "");
 }
 
 fn test_column(name: &str) -> ColumnDef {
@@ -873,7 +873,7 @@ fn test_macro_parsing_verbose_flag() {
     let output = expand(input);
     let output_str = output.to_string();
     // Should produce output (either success or migration loading error)
-    assert!(!output_str.is_empty());
+    assert_ne!(output_str, "");
 }
 
 #[test]
