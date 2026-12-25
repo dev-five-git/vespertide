@@ -584,13 +584,17 @@ pub(crate) fn collect_sqlite_enum_check_clauses(table: &str, columns: &[ColumnDe
 }
 
 /// Extract CHECK constraint clauses from a list of table constraints.
-/// Returns SQL fragments like: `CONSTRAINT "chk_name" CHECK (expr)`
-pub(crate) fn extract_check_clauses(constraints: &[TableConstraint]) -> Vec<String> {
+/// Returns SQL fragments like: `CONSTRAINT "chk_name" CHECK (expr)`, with the
+/// constraint name quoted for `backend`.
+pub(crate) fn extract_check_clauses(
+    backend: DatabaseBackend,
+    constraints: &[TableConstraint],
+) -> Vec<String> {
     constraints
         .iter()
         .filter_map(|c| {
             if let TableConstraint::Check { name, expr, .. } = c {
-                let name = quote_ident(name, DatabaseBackend::Sqlite);
+                let name = quote_ident(name, backend);
                 Some(format!("CONSTRAINT {name} CHECK ({expr})"))
             } else {
                 None
@@ -599,7 +603,7 @@ pub(crate) fn extract_check_clauses(constraints: &[TableConstraint]) -> Vec<Stri
         .collect()
 }
 
-/// Collect ALL CHECK constraint clauses for a `SQLite` temp table.
+/// Collect ALL CHECK constraint clauses for a `SQLite` table.
 /// Combines both:
 /// - Enum-based CHECK constraints (from column types)
 /// - Explicit CHECK constraints (from `TableConstraint::Check`)
@@ -619,7 +623,7 @@ pub(crate) fn collect_all_check_clauses(
     // into `retained` BEFORE touching `clauses` so no borrow into `clauses`
     // overlaps its later mutation. Insertion order is preserved: enum clauses
     // first, then explicit clauses in source order.
-    let explicit = extract_check_clauses(constraints);
+    let explicit = extract_check_clauses(DatabaseBackend::Sqlite, constraints);
     let mut retained: Vec<String> = Vec::with_capacity(explicit.len());
     {
         // `seen` borrows the enum clauses out of `clauses`, so keep it in an

@@ -4,7 +4,7 @@ use vespertide_core::{ColumnDef, ColumnType, ComplexColumnType, TableConstraint}
 
 use super::helpers::{
     build_create_enum_type_sql, build_create_with_checks, build_sea_column_def_with_table,
-    collect_sqlite_enum_check_clauses, to_sea_fk_action,
+    collect_all_check_clauses, extract_check_clauses, to_sea_fk_action,
 };
 use super::types::{BuiltQuery, DatabaseBackend};
 use crate::error::QueryError;
@@ -108,8 +108,9 @@ fn add_create_table_constraints(
             TableConstraint::ForeignKey { .. } => {
                 add_foreign_key_constraint(stmt, table, constraint);
             }
-            // CHECK is emitted elsewhere; indexes are created separately. Both
-            // are no-ops during CREATE TABLE constraint assembly.
+            // sea-query has no CHECK support, so callers inject CHECK clauses
+            // with `build_create_with_checks`; indexes are created separately.
+            // Both are no-ops during CREATE TABLE constraint assembly.
             TableConstraint::Check { .. } | TableConstraint::Index { .. } => {}
             _ => {
                 unreachable!("TableConstraint is #[non_exhaustive]; all variants are matched above")
@@ -282,22 +283,22 @@ pub fn build_create_table(
         build_create_table_for_backend(backend, table, columns, &table_constraints_owned)
     };
 
-    // For SQLite, add CHECK constraints for enum columns
-    if matches!(backend, DatabaseBackend::Sqlite) {
-        let enum_check_clauses = collect_sqlite_enum_check_clauses(table, columns);
-        if enum_check_clauses.is_empty() {
-            queries.push(BuiltQuery::CreateTable(Box::new(create_table_stmt)));
-        } else {
-            // Embed CHECK constraints into the CREATE TABLE statement via the
-            // single source of truth for CHECK injection.
-            queries.push(build_create_with_checks(
-                backend,
-                &create_table_stmt,
-                &enum_check_clauses,
-            ));
-        }
+    // Embed the CHECK constraints declared on the table. SQLite also gets one
+    // per enum column, because it has no native enum type.
+    let check_clauses = if matches!(backend, DatabaseBackend::Sqlite) {
+        collect_all_check_clauses(table, columns, constraints)
     } else {
+        extract_check_clauses(backend, constraints)
+    };
+    if check_clauses.is_empty() {
         queries.push(BuiltQuery::CreateTable(Box::new(create_table_stmt)));
+    } else {
+        // Single source of truth for CHECK injection.
+        queries.push(build_create_with_checks(
+            backend,
+            &create_table_stmt,
+            &check_clauses,
+        ));
     }
 
     // For Postgres and SQLite, add unique constraints as separate CREATE UNIQUE INDEX statements
@@ -409,6 +410,65 @@ mod tests {
         with_settings!({ snapshot_suffix => format!("create_table_{}", title) }, {
             assert_snapshot!(sql);
         });
+    }
+
+    /// A CHECK declared on the table must be part of CREATE TABLE on every
+    /// backend; it used to be dropped without an error.
+    #[rstest]
+    #[case::postgres(
+        DatabaseBackend::Postgres,
+        r#"CONSTRAINT "ages_in_order" CHECK (age_min <= age_max))"#
+    )]
+    #[case::mysql(
+        DatabaseBackend::MySql,
+        "CONSTRAINT `ages_in_order` CHECK (age_min <= age_max))"
+    )]
+    #[case::sqlite(
+        DatabaseBackend::Sqlite,
+        r#"CONSTRAINT "ages_in_order" CHECK (age_min <= age_max))"#
+    )]
+    fn create_table_keeps_declared_checks(#[case] backend: DatabaseBackend, #[case] tail: &str) {
+        let small = || ColumnType::Simple(SimpleColumnType::SmallInt);
+        let state = ColumnType::Complex(ComplexColumnType::Enum {
+            name: "state".into(),
+            values: EnumValues::String(vec!["on".into(), "off".into()]),
+        });
+        let columns = [
+            col("age_min", small()),
+            col("age_max", small()),
+            col("state", state),
+        ];
+        let check = TableConstraint::Check {
+            name: "ages_in_order".into(),
+            expr: "age_min <= age_max".into(),
+            strategy: vespertide_core::CheckViolationStrategy::default(),
+        };
+        // A unique constraint takes the branch that rebuilds the constraint list.
+        let unique = TableConstraint::Unique {
+            name: None,
+            columns: vec!["age_min".into()],
+            strategy: vespertide_core::UniqueConstraintStrategy::DeleteDuplicates {
+                keep: vespertide_core::KeepPolicy::First,
+            },
+        };
+        for constraints in [vec![check.clone()], vec![check, unique]] {
+            let queries = build_create_table(backend, "item", &columns, &constraints).unwrap();
+            let creates: Vec<String> = queries
+                .iter()
+                .map(|query| query.build(backend))
+                .filter(|sql| sql.starts_with("CREATE TABLE"))
+                .collect();
+            assert_eq!(creates.len(), 1);
+            assert!(creates[0].ends_with(tail), "{}", creates[0]);
+            assert_eq!(creates[0].matches("ages_in_order").count(), 1);
+            // SQLite keeps the enum's own CHECK next to the declared one.
+            let checks = if backend == DatabaseBackend::Sqlite {
+                2
+            } else {
+                1
+            };
+            assert_eq!(creates[0].matches("CHECK (").count(), checks);
+        }
     }
 
     #[rstest]
@@ -795,16 +855,15 @@ mod tests {
     #[case::timestamp_now_default_sqlite(DatabaseBackend::Sqlite)]
     /// CREATE TABLE with `Check` + `Index` constraints exercises the
     /// `TableConstraint::Check` and `TableConstraint::Index` arms of
-    /// `add_create_table_constraints` (both silently skip - the
-    /// constraints are emitted in separate ALTER statements outside
-    /// this builder, but the match arms still execute on every call).
+    /// `add_create_table_constraints`. Both are no-ops there: the CHECK is
+    /// injected into CREATE TABLE and the index gets its own CREATE INDEX.
     #[rstest]
     #[case::postgres(DatabaseBackend::Postgres)]
     #[case::mysql(DatabaseBackend::MySql)]
     #[case::sqlite(DatabaseBackend::Sqlite)]
-    fn test_create_table_check_and_index_constraints_are_skipped(#[case] backend: DatabaseBackend) {
+    fn test_create_table_emits_check_and_index_constraints(#[case] backend: DatabaseBackend) {
         // Mix CHECK + INDEX + PrimaryKey so the match dispatcher walks the
-        // Check and Index arms (currently no-op) alongside a real PK arm.
+        // Check and Index arms alongside a real PK arm.
         let constraints = vec![
             TableConstraint::PrimaryKey {
                 columns: vec!["id".into()],
@@ -847,12 +906,10 @@ mod tests {
         ];
         let queries = build_create_table(backend, "users", &columns, &constraints).unwrap();
         let sql = joined_sql(backend, &queries);
-        // The CHECK arm in `add_create_table_constraints` is a documented
-        // no-op (CHECK appears in a separate ALTER ADD CONSTRAINT statement,
-        // not in CREATE TABLE itself). We assert the dispatch ran (PK lands)
-        // and the CHECK predicate is NOT inlined in the CREATE TABLE.
+        // Nothing else emits them for a new table, so all three must be here.
         assert!(sql.contains("PRIMARY KEY"));
-        assert!(!sql.contains("CHECK (age > 0)"));
+        assert_eq!(sql.matches("CHECK (age > 0)").count(), 1, "{sql}");
+        assert!(sql.contains("CREATE INDEX"), "{sql}");
         // Index constraints fan out as separate CREATE INDEX statements,
         // which is the documented behaviour of build_create_table.
         assert!(sql.contains("CREATE INDEX") || sql.contains("idx_age"));
