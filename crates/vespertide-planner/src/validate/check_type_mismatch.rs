@@ -60,8 +60,8 @@
 use std::collections::HashMap;
 
 use vespertide_core::{
-    ColumnType, ComplexColumnType, EnumValues, MigrationAction, MigrationPlan, SimpleColumnType,
-    TableConstraint, TableDef,
+    ColumnName, ColumnType, ComplexColumnType, EnumValues, MigrationAction, MigrationPlan,
+    SimpleColumnType, TableConstraint, TableDef,
 };
 
 use super::check_expr_parser::{CheckExpr, Literal, parse};
@@ -266,31 +266,30 @@ fn build_column_type_map<'a>(
     baseline: &'a [TableDef],
 ) -> HashMap<(&'a str, &'a str), &'a ColumnType> {
     let mut map = HashMap::new();
+    let mut put = |table: &'a str, column: &'a ColumnName, column_type: &'a ColumnType| {
+        map.insert((table, column.as_str()), column_type);
+    };
     for table in baseline {
         for col in &table.columns {
-            map.insert((table.name.as_str(), col.name.as_str()), &col.r#type);
+            put(&table.name, &col.name, &col.r#type);
         }
     }
     // Plan-added tables / columns supersede baseline so a CreateTable
     // in the same plan is visible to its own inline CHECKs.
     for action in &plan.actions {
         match action {
-            MigrationAction::CreateTable { table, columns, .. } => {
-                for col in columns {
-                    map.insert((table.as_str(), col.name.as_str()), &col.r#type);
-                }
-            }
-            MigrationAction::AddColumn { table, column, .. } => {
-                map.insert((table.as_str(), column.name.as_str()), &column.r#type);
-            }
+            MigrationAction::CreateTable { table, columns, .. } => columns
+                .iter()
+                .for_each(|col| put(table, &col.name, &col.r#type)),
+            MigrationAction::AddColumn {
+                table, column: col, ..
+            } => put(table, &col.name, &col.r#type),
             MigrationAction::ModifyColumnType {
                 table,
                 column,
                 new_type,
                 ..
-            } => {
-                map.insert((table.as_str(), column.as_str()), new_type);
-            }
+            } => put(table, column, new_type),
             _ => {}
         }
     }

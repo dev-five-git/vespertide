@@ -673,6 +673,34 @@ fn case_18_apply_table_rename_no_delete_action_errors() {
     assert!(matches!(err, DropResolutionError::DropActionMissing(_)));
 }
 
+/// `apply_drop_resolution` for a table renamed to one the plan does not
+/// create → `TargetActionMissing`.
+#[test]
+fn case_18b_apply_table_rename_no_create_action_errors() {
+    let baseline = vec![table(
+        "old",
+        vec![col_not_null("id", SimpleColumnType::Integer)],
+        vec![pk(vec!["id"])],
+    )];
+    let resolution = DropResolution {
+        action_index: 0,
+        target: DropTarget::Table { name: "old".into() },
+        candidates: vec![],
+    };
+    let mut plan = plan_with(vec![MigrationAction::DeleteTable {
+        table: "old".into(),
+    }]);
+
+    let err = apply_drop_resolution(
+        &mut plan,
+        &baseline,
+        &resolution,
+        &DropChoice::RenameTo("nonexistent".to_string()),
+    )
+    .unwrap_err();
+    assert!(matches!(err, DropResolutionError::TargetActionMissing(_)));
+}
+
 /// `apply_drop_resolution` for a table rename where the new declaration
 /// adds a NEW constraint absent from the baseline → emits a
 /// `RemoveConstraint` for the old PK + `AddConstraint` for the new

@@ -239,6 +239,13 @@ fn test_convert_default_for_backend(
 #[case::bool_cast_postgres("0::boolean", DatabaseBackend::Postgres, "0::boolean")]
 #[case::bool_cast_mysql("0::boolean", DatabaseBackend::MySql, "CAST(0 AS UNSIGNED)")]
 #[case::bool_cast_sqlite("0::boolean", DatabaseBackend::Sqlite, "0")]
+// Date and time type casts
+#[case::date_cast_mysql(
+    "'2026-01-01'::date",
+    DatabaseBackend::MySql,
+    "CAST('2026-01-01' AS DATE)"
+)]
+#[case::time_cast_mysql("'09:00:00'::time", DatabaseBackend::MySql, "CAST('09:00:00' AS TIME)")]
 // Nested JSON object: '{"key":"value"}'::json
 #[case::json_obj_cast_postgres(
     "'{\"key\":\"value\"}'::json",

@@ -260,12 +260,9 @@ fn sibling_value<'a>(
     pair: tree_sitter::Node<'_>,
     target_key: &str,
 ) -> Option<&'a str> {
-    let object_raw = pair.parent()?;
-    let object = match object_raw.kind() {
-        "flow_node" | "block_node" => object_raw.named_child(0)?,
-        _ => object_raw,
-    };
-    direct_child_scalar(object, source, target_key)
+    // A pair's parent is the mapping itself. YAML's `flow_node` / `block_node`
+    // wrap values, so there is nothing to peel on the way up.
+    direct_child_scalar(pair.parent()?, source, target_key)
 }
 
 /// Walk up to the document's outermost mapping and return its `name` value.
@@ -307,12 +304,7 @@ fn sibling_ref_table_matches(
     ref_columns_pair: tree_sitter::Node<'_>,
     table_name: &str,
 ) -> bool {
-    let fk_object = ref_columns_pair.parent().and_then(|raw| match raw.kind() {
-        "flow_node" | "block_node" => raw.named_child(0),
-        _ => Some(raw),
-    });
-    fk_object
-        .and_then(|obj| direct_child_scalar(obj, source, "ref_table"))
+    sibling_value(source, ref_columns_pair, "ref_table")
         .is_some_and(|ref_table| ref_table == table_name)
 }
 
@@ -422,7 +414,8 @@ fn is_column_pair(name_pair: tree_sitter::Node<'_>, source: &[u8], expected_tabl
 mod tests {
     use super::*;
     use crate::parser::DocumentFormat;
-    use crate::test_support::{parse, parse_json, uri};
+    use crate::test_support::{parse, parse_json, parse_yaml, uri};
+    use rstest::rstest;
     use tempfile::tempdir;
 
     fn find_pair_with_key<'tree>(
@@ -706,5 +699,27 @@ mod tests {
             2,
             "both `age` occurrences in the CHECK predicate are references: {hits:?}"
         );
+    }
+
+    #[rstest]
+    #[case::plain("")]
+    #[case::double_quoted("\"")]
+    #[case::single_quoted("'")]
+    fn column_references_are_found_in_every_yaml_scalar_style(#[case] q: &str) {
+        let src = format!(
+            "name: {q}user{q}\ncolumns:\n  - name: {q}age{q}\n    type: integer\n  - name: parent_age\n    type: integer\n    foreign_key:\n      ref_table: {q}user{q}\n      ref_columns:\n        - {q}age{q}\nconstraints:\n  - type: check\n    name: adult\n    expr: {q}age > 0{q}\n"
+        );
+        let tree = parse_yaml(&src);
+        let symbol = ReferenceSymbol::Column {
+            table: "user".to_string(),
+            column: "age".to_string(),
+        };
+
+        let mut out = Vec::new();
+        collect_in_document(&symbol, &uri("user.yaml"), &src, &tree, true, &mut out);
+
+        // The declaration, the foreign key, and the CHECK, each without quotes.
+        let found: Vec<_> = out.iter().map(|r| &src[r.byte_range.clone()]).collect();
+        assert_eq!(found, ["age", "age", "age"]);
     }
 }

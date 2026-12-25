@@ -224,7 +224,7 @@ fn is_valid_identifier(name: &str) -> bool {
 mod tests {
     use super::*;
     use crate::parser::{DocumentFormat, ParserPool};
-    use crate::test_support::uri;
+    use crate::test_support::{parse_json, uri};
     use crate::workspace_index::WorkspaceIndex;
 
     #[test]
@@ -665,5 +665,14 @@ mod tests {
     #[test]
     fn prepare_returns_none_when_tree_missing() {
         assert!(prepare("x", None, 0).is_none());
+    }
+
+    #[test]
+    fn enclosing_string_stops_at_structural_nodes() {
+        let tree = parse_json(r#"{"columns":[]}"#);
+        let object = tree.root_node().named_child(0).unwrap();
+
+        assert_eq!(object.kind(), "object");
+        assert!(enclosing_string(object).is_none());
     }
 }

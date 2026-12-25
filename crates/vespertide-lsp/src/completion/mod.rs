@@ -74,6 +74,7 @@ fn compute_inner(
     byte_offset: usize,
 ) -> Vec<DomainCompletion> {
     let Some(tree) = tree else {
+        #[cfg(not(tarpaulin_include))] // reason: tracing macro expansion
         tracing::debug!(
             target: "vespertide_lsp::completion",
             byte_offset,
@@ -83,6 +84,7 @@ fn compute_inner(
     };
 
     let ctx = context::detect(tree, text, byte_offset);
+    #[cfg(not(tarpaulin_include))] // reason: tracing macro expansion
     tracing::debug!(
         target: "vespertide_lsp::completion",
         byte_offset,
