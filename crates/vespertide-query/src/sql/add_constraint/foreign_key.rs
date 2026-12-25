@@ -22,12 +22,18 @@ fn render_fk_action_clause(prefix: &str, action: Option<&ReferenceAction>) -> St
 ///
 /// SQL pattern (PG/MySQL/SQLite uniform):
 ///
-/// - **`NullifyOrphans`**: `UPDATE child SET <fk_cols> = NULL WHERE (<fk_col_i> IS NOT NULL OR ...) AND NOT EXISTS (SELECT 1 FROM parent WHERE <join>);`
-/// - **`DeleteOrphans`**:  `DELETE FROM child WHERE NOT EXISTS (SELECT 1 FROM parent WHERE <join>);`
+/// - **`NullifyOrphans`**: `UPDATE child SET <fk_cols> = NULL WHERE <every fk_col> IS NOT NULL AND NOT EXISTS (SELECT 1 FROM parent WHERE <join>);`
+/// - **`DeleteOrphans`**:  `DELETE FROM child WHERE <every fk_col> IS NOT NULL AND NOT EXISTS (SELECT 1 FROM parent WHERE <join>);`
 ///
-/// The `IS NOT NULL` guard on `NullifyOrphans` preserves rows whose
-/// composite FK is wholly NULL (SQL standard treats such rows as
-/// FK-exempt). Single-column FK collapses to a single `IS NOT NULL`.
+/// A row with a NULL in any FK column is exempt from the constraint (SQL
+/// `MATCH SIMPLE`, the default of all three backends), so it is not an orphan
+/// and both statements leave it alone.
+///
+/// When the table references itself the parent side gets an alias. Without it
+/// both sides of the join name the inner table and every row looks orphaned.
+/// `MySQL` additionally needs a derived table it cannot merge (error 1093).
+/// `DeleteOrphans` on such a table removes one generation: if a removed row
+/// had children, adding the constraint fails instead of deleting further.
 #[expect(
     clippy::too_many_arguments,
     reason = "composite foreign-key builder mirrors FK action fields plus SQLite schema context plus the F3 orphan strategy; ForeignKeyContext is a deferred refactor"
@@ -141,6 +147,18 @@ fn build_fk_orphan_cleanup<T: AsRef<str>, U: AsRef<str>>(
 
     let quoted_child = quote_ident(child_table, backend);
     let quoted_ref = quote_ident(ref_table, backend);
+    let (parent, parent_source) = if child_table == ref_table {
+        let alias = quote_ident("vespertide_parent", backend);
+        let source = if backend == DatabaseBackend::MySql {
+            let keys = quote_idents(ref_columns, backend);
+            format!("(SELECT DISTINCT {keys} FROM {quoted_ref}) AS {alias}")
+        } else {
+            format!("{quoted_ref} AS {alias}")
+        };
+        (alias, source)
+    } else {
+        (quoted_ref.clone(), quoted_ref)
+    };
 
     // Correlated `NOT EXISTS` join condition: `parent.pk_i = child.fk_i AND ...`
     // Built with an explicit loop (not `.iter().map().collect()`) so each
@@ -150,11 +168,14 @@ fn build_fk_orphan_cleanup<T: AsRef<str>, U: AsRef<str>>(
     for (c, r) in child_columns.iter().zip(ref_columns.iter()) {
         let qc = quote_ident(c.as_ref(), backend);
         let qr = quote_ident(r.as_ref(), backend);
-        join_terms.push(format!("{quoted_ref}.{qr} = {quoted_child}.{qc}"));
+        join_terms.push(format!("{parent}.{qr} = {quoted_child}.{qc}"));
     }
     let join_cond = join_terms.join(" AND ");
 
-    let not_exists = format!("NOT EXISTS (SELECT 1 FROM {quoted_ref} WHERE {join_cond})");
+    let is_orphan = format!(
+        "{} AND NOT EXISTS (SELECT 1 FROM {parent_source} WHERE {join_cond})",
+        super::all_not_null(child_columns, backend)
+    );
 
     let sql = if strategy == ForeignKeyOrphanStrategy::NullifyOrphans {
         // SET <col_i> = NULL, ... (explicit loop for deterministic coverage
@@ -166,17 +187,9 @@ fn build_fk_orphan_cleanup<T: AsRef<str>, U: AsRef<str>>(
         }
         let set_clause = set_terms.join(", ");
 
-        // NULL row guard: skip rows whose FK columns are all NULL.
-        // Composite FK uses `<col_i> IS NOT NULL OR ...`; single-column FK collapses to one term.
-        let null_guard: Vec<String> = child_columns
-            .iter()
-            .map(|c| format!("{} IS NOT NULL", quote_ident(c.as_ref(), backend)))
-            .collect();
-        let null_guard = null_guard.join(" OR ");
-
-        format!("UPDATE {quoted_child} SET {set_clause} WHERE ({null_guard}) AND {not_exists}")
+        format!("UPDATE {quoted_child} SET {set_clause} WHERE {is_orphan}")
     } else {
-        format!("DELETE FROM {quoted_child} WHERE {not_exists}")
+        format!("DELETE FROM {quoted_child} WHERE {is_orphan}")
     };
 
     Ok(vec![BuiltQuery::Raw(RawSql::uniform(sql))])
@@ -494,7 +507,7 @@ mod tests {
         assert!(sql.contains("UPDATE \"posts\" SET"));
         assert!(sql.contains("\"user_id\" = NULL"));
         assert!(sql.contains("\"tenant_id\" = NULL"));
-        assert!(sql.contains("\"user_id\" IS NOT NULL OR \"tenant_id\" IS NOT NULL"));
+        assert!(sql.contains("\"user_id\" IS NOT NULL AND \"tenant_id\" IS NOT NULL"));
     }
 
     #[rstest]

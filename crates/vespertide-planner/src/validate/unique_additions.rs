@@ -56,7 +56,7 @@ pub struct UniqueAdditionWarning {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PkKind {
     /// Single-column PK that is *not* in the new unique column set. The
-    /// SQL generator can emit `DELETE ... NOT IN (SELECT MIN(pk) ...)`
+    /// SQL generator can emit the `DELETE` that keeps one row by PK
     /// using this PK column.
     SingleAutoCleanupCapable {
         /// Name of the PK column.

@@ -101,7 +101,7 @@ fn format_default_change_header(warning: &DefaultChangeWarning) -> String {
 ///
 /// The CLI maps these into `TableConstraint::Unique.strategy`:
 /// - `DeleteDuplicates(KeepPolicy)` → strategy set, SQL generator emits
-///   the `DELETE ... NOT IN (SELECT MIN/MAX(pk) ...)` ahead of ADD.
+///   the `DELETE` of all but the first or last row by PK ahead of ADD.
 /// - `ContinueWithoutCleanup` → strategy left at default; the SQL
 ///   generator falls back to bare ADD CONSTRAINT (no DELETE) for tables
 ///   where PK shape can't drive auto-cleanup. The user accepts that

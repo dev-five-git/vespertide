@@ -1,9 +1,9 @@
 use sea_query::{Alias, Index};
 
-use vespertide_core::{KeepPolicy, TableDef, UniqueConstraintStrategy};
+use vespertide_core::{TableDef, UniqueConstraintStrategy};
 
-use super::super::helpers::{build_unique_constraint_name, quote_ident, quote_idents};
-use super::super::types::{BuiltQuery, DatabaseBackend, RawSql};
+use super::super::helpers::build_unique_constraint_name;
+use super::super::types::{BuiltQuery, DatabaseBackend};
 use crate::error::QueryError;
 
 /// Build SQL for adding a UNIQUE constraint to a table, including the F2
@@ -13,9 +13,8 @@ use crate::error::QueryError;
 /// `AddConstraint(Unique)` produces a `DELETE` ahead of the `ADD CONSTRAINT`
 /// so the migration succeeds even when production data has duplicates.
 ///
-/// `current_schema` is needed to look up the table's PRIMARY KEY: the
-/// generated `DELETE` uses `(pk) NOT IN (SELECT MIN(pk) ... GROUP BY
-/// <unique_columns>)` (or MAX for `KeepLast`). Tables without a PK, with
+/// `current_schema` is needed to look up the table's PRIMARY KEY, which picks
+/// the surviving row (see [`super::build_dedupe_delete`]). Tables without a PK, with
 /// a composite PK, or with PK columns appearing inside the unique-key set
 /// are rejected with [`QueryError::UnsupportedAction`] — the user must
 /// pre-clean manually in those cases.
@@ -64,18 +63,9 @@ fn build_pre_cleanup_delete<T: AsRef<str>>(
     else {
         return Ok(vec![]);
     };
-    let agg = match keep {
-        KeepPolicy::First => "MIN",
-        KeepPolicy::Last => "MAX",
-    };
-    let quoted_table = quote_ident(table, backend);
-    let quoted_pk = quote_ident(&pk_column, backend);
-    let group_by = quote_idents(columns, backend);
-    let sql = format!(
-        "DELETE FROM {quoted_table} WHERE {quoted_pk} NOT IN (\
-         SELECT {agg}({quoted_pk}) FROM {quoted_table} GROUP BY {group_by})",
-    );
-    Ok(vec![BuiltQuery::Raw(RawSql::uniform(sql))])
+    Ok(vec![super::build_dedupe_delete(
+        backend, table, &pk_column, columns, keep,
+    )])
 }
 
 fn build_unique_index<T: AsRef<str>>(table: &str, name: Option<&str>, columns: &[T]) -> BuiltQuery {
@@ -96,7 +86,7 @@ mod tests {
     use super::super::try_resolve_single_pk_column;
     use super::*;
     use rstest::rstest;
-    use vespertide_core::{ColumnDef, ColumnType, SimpleColumnType, TableConstraint};
+    use vespertide_core::{ColumnDef, ColumnType, KeepPolicy, SimpleColumnType, TableConstraint};
 
     fn schema_with_single_pk() -> Vec<TableDef> {
         let mut id_col = ColumnDef::new("id", ColumnType::Simple(SimpleColumnType::Integer), false);
@@ -114,14 +104,14 @@ mod tests {
     }
 
     #[rstest]
-    #[case::keep_first(KeepPolicy::First, "MIN")]
-    #[case::keep_last(KeepPolicy::Last, "MAX")]
+    #[case::keep_first(KeepPolicy::First, "ORDER BY \"id\" ASC")]
+    #[case::keep_last(KeepPolicy::Last, "ORDER BY \"id\" DESC")]
     fn build_pre_cleanup_delete_emits_pk_keyed_delete(
         #[case] keep: KeepPolicy,
-        #[case] expected_agg: &str,
+        #[case] expected_order: &str,
     ) {
         // Single-column PK exists (`id`), unique cols ≠ PK column → real
-        // DELETE body executes and emits the aggregate-keyed dedup.
+        // DELETE body executes and keeps one row per value.
         let schema = schema_with_single_pk();
         let queries = build_pre_cleanup_delete(
             DatabaseBackend::Postgres,
@@ -134,7 +124,7 @@ mod tests {
         assert_eq!(queries.len(), 1);
         let sql = queries[0].build(DatabaseBackend::Postgres);
         assert!(sql.contains("DELETE FROM"));
-        assert!(sql.contains(expected_agg));
+        assert!(sql.contains(expected_order));
         assert!(sql.contains("\"id\""));
         assert!(sql.contains("\"email\""));
     }
@@ -183,7 +173,7 @@ mod tests {
     #[test]
     fn try_resolve_single_pk_column_returns_none_when_pk_in_unique_set() {
         // PK column appears inside the unique column set → tautology guard
-        // returns None (NOT IN (SELECT MIN(pk) GROUP BY pk) would match all).
+        // returns None (rows with distinct PKs are already distinct).
         let schema = schema_with_single_pk();
         let resolved = try_resolve_single_pk_column("users", &schema, &["id", "email"]);
         assert!(resolved.is_none());

@@ -1,4 +1,4 @@
-use vespertide_core::{KeepPolicy, PrimaryKeyAdditionStrategy, TableConstraint};
+use vespertide_core::{PrimaryKeyAdditionStrategy, TableConstraint};
 
 use super::super::helpers::{quote_ident, quote_idents};
 use super::super::types::{BuiltQuery, DatabaseBackend, RawSql};
@@ -9,9 +9,8 @@ use super::{QueryError, TableDef, rebuild_sqlite_table_with_added_constraint};
 ///
 /// Cleanup SQL is uniform across PG/MySQL/SQLite:
 ///
-/// - **`DeleteDuplicates { keep: First }`**: `DELETE FROM t WHERE
-///   <old_pk> NOT IN (SELECT MIN(<old_pk>) FROM t GROUP BY <new_pk>)`
-/// - **`DeleteDuplicates { keep: Last }`**: `MAX(<old_pk>)` variant.
+/// - **`DeleteDuplicates { keep }`**: one row per `<new_pk>` value, the first or
+///   last by `<old_pk>` (see [`super::build_dedupe_delete`]).
 ///
 /// When the table lacks a single-column baseline PK (no PK, composite
 /// PK, or the only PK column appears inside the new PK set), cleanup
@@ -73,18 +72,13 @@ fn build_pk_pre_cleanup<T: AsRef<str>>(
     else {
         return vec![];
     };
-    let agg = match keep {
-        KeepPolicy::First => "MIN",
-        KeepPolicy::Last => "MAX",
-    };
-    let quoted_table = quote_ident(table, backend);
-    let quoted_old_pk = quote_ident(&old_pk_column, backend);
-    let group_by = quote_idents(new_pk_columns, backend);
-    let sql = format!(
-        "DELETE FROM {quoted_table} WHERE {quoted_old_pk} NOT IN (\
-         SELECT {agg}({quoted_old_pk}) FROM {quoted_table} GROUP BY {group_by})"
-    );
-    vec![BuiltQuery::Raw(RawSql::uniform(sql))]
+    vec![super::build_dedupe_delete(
+        backend,
+        table,
+        &old_pk_column,
+        new_pk_columns,
+        keep,
+    )]
 }
 
 #[cfg(test)]
@@ -92,7 +86,7 @@ mod tests {
     use super::super::try_resolve_single_pk_column;
     use super::*;
     use rstest::rstest;
-    use vespertide_core::{ColumnDef, ColumnType, SimpleColumnType};
+    use vespertide_core::{ColumnDef, ColumnType, KeepPolicy, SimpleColumnType};
 
     fn schema_with_single_pk() -> Vec<TableDef> {
         // single-column PK on `id` so try_resolve_single_pk_column succeeds.
@@ -109,11 +103,11 @@ mod tests {
     }
 
     #[rstest]
-    #[case::keep_first(KeepPolicy::First, "MIN")]
-    #[case::keep_last(KeepPolicy::Last, "MAX")]
+    #[case::keep_first(KeepPolicy::First, "ORDER BY \"id\" ASC")]
+    #[case::keep_last(KeepPolicy::Last, "ORDER BY \"id\" DESC")]
     fn build_pk_pre_cleanup_emits_delete_with_aggregate(
         #[case] keep: KeepPolicy,
-        #[case] expected_agg: &str,
+        #[case] expected_order: &str,
     ) {
         // new PK columns differ from baseline (`id`), so try_resolve returns
         // Some("id"), and DeleteDuplicates → real DELETE body executes.
@@ -129,8 +123,8 @@ mod tests {
         assert_eq!(queries.len(), 1);
         let sql = queries[0].build(DatabaseBackend::Postgres);
         assert!(sql.contains("DELETE FROM"));
-        assert!(sql.contains(expected_agg));
-        assert!(sql.contains("GROUP BY"));
+        assert!(sql.contains(expected_order));
+        assert!(sql.contains("PARTITION BY \"email\""));
         assert!(sql.contains("\"id\""));
         assert!(sql.contains("\"email\""));
     }
@@ -178,7 +172,7 @@ mod tests {
     #[test]
     fn try_resolve_single_pk_column_returns_none_when_pk_in_new_set() {
         // PK column appears inside the new PK set → returns None (tautology
-        // guard: NOT IN (SELECT MIN(pk) GROUP BY pk) would match every row).
+        // guard: rows with distinct PKs are already distinct).
         let schema = schema_with_single_pk();
         let resolved = try_resolve_single_pk_column("users", &schema, &["id"]);
         assert!(resolved.is_none());

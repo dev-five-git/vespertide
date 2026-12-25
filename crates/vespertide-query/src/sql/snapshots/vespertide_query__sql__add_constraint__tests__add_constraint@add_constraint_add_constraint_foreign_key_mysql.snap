@@ -1,7 +1,6 @@
 ---
-source: crates/vespertide-query/src/sql/add_constraint/tests/mod.rs
-assertion_line: 177
-expression: "result.iter().map(|q| q.build(backend)).collect::<Vec<String>>().join(\"\\n\")"
+source: crates/vespertide-query/src/sql/add_constraint/mod.rs
+expression: "joined_sql(backend, &result)"
 ---
-UPDATE `users` SET `user_id` = NULL WHERE (`user_id` IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM `users` WHERE `users`.`id` = `users`.`user_id`)
+UPDATE `users` SET `user_id` = NULL WHERE `user_id` IS NOT NULL AND NOT EXISTS (SELECT 1 FROM (SELECT DISTINCT `id` FROM `users`) AS `vespertide_parent` WHERE `vespertide_parent`.`id` = `users`.`user_id`)
 ALTER TABLE `users` ADD CONSTRAINT `fk_users__fk_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE RESTRICT

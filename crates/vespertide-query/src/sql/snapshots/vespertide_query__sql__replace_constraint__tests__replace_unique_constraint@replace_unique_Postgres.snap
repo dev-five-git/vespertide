@@ -3,5 +3,5 @@ source: crates/vespertide-query/src/sql/replace_constraint.rs
 description: replace unique constraint for Postgres
 ---
 DROP INDEX "uq_users__uq_email";
-DELETE FROM "users" WHERE "id" NOT IN (SELECT MIN("id") FROM "users" GROUP BY "email");
+DELETE FROM "users" WHERE "id" IN (SELECT "id" FROM (SELECT "id", ROW_NUMBER() OVER (PARTITION BY "email" ORDER BY "id" ASC) AS vespertide_rank FROM "users" WHERE "email" IS NOT NULL) AS vespertide_ranked WHERE vespertide_rank > 1);
 CREATE UNIQUE INDEX "uq_users__uq_email_new" ON "users" ("email")
