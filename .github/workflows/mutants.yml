@@ -7,16 +7,17 @@ on:
       - "crates/**/*.rs"
       - ".cargo/mutants.toml"
 
+env:
+  # setup-rust-toolchain v2 denies cargo warnings unless this is set. Building one
+  # crate reports dependencies the others use as unused, so only the clippy job,
+  # which sees the whole workspace, denies them.
+  CARGO_BUILD_WARNINGS: warn
+
 jobs:
   incremental-mutants:
     name: cargo-mutants (shard ${{ matrix.shard }}/16)
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      # The toolchain action denies cargo warnings unless this is set. A mutant
-      # often leaves something unused, which would count it as unviable instead
-      # of testing it.
-      CARGO_BUILD_WARNINGS: warn
     strategy:
       # Run every shard even if one finds a surviving mutant, so the full
       # picture is reported in a single CI cycle.

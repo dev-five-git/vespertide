@@ -26,6 +26,12 @@ on:
         description: 'Per-target fuzz duration in seconds'
         default: '300'
 
+env:
+  # setup-rust-toolchain v2 denies cargo warnings unless this is set. Building one
+  # crate reports dependencies the others use as unused, so only the clippy job,
+  # which sees the whole workspace, denies them.
+  CARGO_BUILD_WARNINGS: warn
+
 jobs:
   fuzz:
     name: cargo-fuzz

@@ -28,6 +28,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # setup-rust-toolchain v2 denies cargo warnings unless this is set. Building one
+  # crate reports dependencies the others use as unused, so only the clippy job,
+  # which sees the whole workspace, denies them.
+  CARGO_BUILD_WARNINGS: warn
+
 jobs:
   fmt:
     name: fmt
@@ -50,6 +56,8 @@ jobs:
           components: clippy
       - name: Lint
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+        env:
+          CARGO_BUILD_WARNINGS: deny
 
   test:
     name: test
