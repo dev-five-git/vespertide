@@ -40,11 +40,6 @@ deny = [
 db-path = "$CARGO_HOME/advisory-dbs"
 db-urls = ["https://github.com/rustsec/advisory-db"]
 yanked = "warn"
-ignore = [
-    # Unmaintained, no known vulnerability and no fixed release. Only used for the
-    # `created_at` timestamp in `vespertide-cli`. Remove with #219.
-    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained; removal tracked in #219" },
-]
 
 [sources]
 unknown-registry = "warn"

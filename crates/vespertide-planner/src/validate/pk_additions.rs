@@ -56,7 +56,7 @@ pub struct PrimaryKeyAdditionWarning {
     pub duplicate_possible: bool,
     /// `true` when a single-column PK is being added and that column
     /// is not already covered by a baseline UNIQUE constraint —
-    /// auto-cleanup (`DELETE` ... `NOT IN (SELECT MIN(rowid) ...)`)
+    /// auto-cleanup (`DELETE` of all but one row per key)
     /// is feasible.
     pub auto_cleanup_capable: bool,
 }

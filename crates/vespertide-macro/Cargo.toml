@@ -4,7 +4,6 @@ version = "0.4.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 documentation.workspace = true
 description = "Macro entry for runtime migration execution"
 keywords = ["database", "migration", "schema", "orm", "sql"]
@@ -42,7 +41,7 @@ syn_2_for_runtime_macros = { package = "syn", version = "2.0", features = [
     "visit",
 ] }
 runtime-macros = "1.1"
-trybuild = { version = "1.0.120", features = ["diff"] }
+trybuild = { version = "1.0.128", features = ["diff"] }
 # `serial_test::serial` for tests that mutate the process-global
 # `CARGO_MANIFEST_DIR` env var (4 tests in src/tests/mod.rs). Without this,
 # cargo's parallel test threads race on the env var and tests intermittently

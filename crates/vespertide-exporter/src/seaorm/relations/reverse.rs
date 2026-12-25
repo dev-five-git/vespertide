@@ -180,7 +180,7 @@ fn reverse_relation_field_defs_inner(ctx: ReverseRelationFieldCtx<'_>) -> Vec<St
                 // Check if this FK references our table
                 if ref_table == &table.name {
                     // Determine if it's has_one or has_many
-                    let is_one_to_one = if columns.len() == 1 {
+                    let references_one = if columns.len() == 1 {
                         let col = &columns[0];
                         let is_sole_pk = other_pk.len() == 1 && other_pk.contains(col.as_str());
                         let is_unique = other_unique.contains(col.as_str());
@@ -193,21 +193,24 @@ fn reverse_relation_field_defs_inner(ctx: ReverseRelationFieldCtx<'_>) -> Vec<St
                     let has_multiple_fks = fk_count_per_table
                         .get(other_table.name.as_str())
                         .is_some_and(|count| *count > 1);
+                    // SeaORM resolves an ambiguous reverse relation through
+                    // `via_rel`, which only `has_many` honours: on `has_one` it is
+                    // silently ignored and the code does not compile (#220). The
+                    // UNIQUE still guarantees at most one row.
+                    let is_ambiguous = has_multiple_fks
+                        || entity_count
+                            .get(other_table.name.as_str())
+                            .is_some_and(|count| *count > 1);
+                    let is_one_to_one = references_one && !is_ambiguous;
 
                     // Generate base field name
                     let base_relation_enum = generate_relation_enum_name(columns);
                     let field_base = if has_multiple_fks {
-                        let lowercase_enum =
-                            sanitize_field_name(&to_snake_case(&base_relation_enum));
-                        if is_one_to_one {
-                            lowercase_enum
-                        } else {
-                            format!(
-                                "{}_{}",
-                                lowercase_enum,
-                                pluralize(&sanitize_field_name(&other_table.name))
-                            )
-                        }
+                        format!(
+                            "{}_{}",
+                            sanitize_field_name(&to_snake_case(&base_relation_enum)),
+                            pluralize(&sanitize_field_name(&other_table.name))
+                        )
                     } else if is_one_to_one {
                         sanitize_field_name(&other_table.name)
                     } else {

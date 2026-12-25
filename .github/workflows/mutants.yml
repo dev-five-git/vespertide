@@ -7,6 +7,12 @@ on:
       - "crates/**/*.rs"
       - ".cargo/mutants.toml"
 
+env:
+  # setup-rust-toolchain v2 denies cargo warnings unless this is set. Building one
+  # crate reports dependencies the others use as unused, so only the clippy job,
+  # which sees the whole workspace, denies them.
+  CARGO_BUILD_WARNINGS: warn
+
 jobs:
   incremental-mutants:
     name: cargo-mutants (shard ${{ matrix.shard }}/16)
@@ -31,9 +37,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
 
-      - uses: taiki-e/install-action@v2.86.3
+      - uses: taiki-e/install-action@v2.91.8
         with:
           tool: cargo-mutants
 

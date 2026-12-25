@@ -44,6 +44,6 @@
     "test": "bun test"
   },
   "devDependencies": {
-    "@napi-rs/cli": "^3.9"
+    "@napi-rs/cli": "^3.13.0"
   }
 }

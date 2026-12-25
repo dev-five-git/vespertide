@@ -4,7 +4,6 @@ version = "0.4.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 documentation.workspace = true
 description = "Language Server Protocol implementation for Vespertide schema files"
 keywords = ["lsp", "vespertide", "schema", "database"]
@@ -29,7 +28,7 @@ tower-lsp-server = "=0.23.0"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std"] }
 
 # Tree-sitter parsers (used from Wave 2+)
-tree-sitter = "0.26"
+tree-sitter = "0.27"
 tree-sitter-json = "0.24"
 tree-sitter-yaml = "0.7"
 
@@ -60,9 +59,9 @@ vespertide-planner = { workspace = true }
 vespertide-loader = { workspace = true }
 
 [dev-dependencies]
-insta = { version = "1.48", features = ["json", "yaml"] }
+insta = { version = "1.49", features = ["json", "yaml"] }
 proptest = "1"
-rstest = "0.26"
+rstest = "0.29"
 tempfile = "3"
 tower = { version = "0.5", features = ["util"] }
 criterion = { version = "0.8", features = ["html_reports"] }

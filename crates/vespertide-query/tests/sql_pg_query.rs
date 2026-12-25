@@ -33,7 +33,7 @@ proptest! {
             if sql.trim().is_empty() {
                 continue;
             }
-            match pg_query::parse(&sql) {
+            match pg_query::parse(&sql, pg_query::ParserOptions::default()) {
                 Ok(_) => {},
                 Err(e) => prop_assert!(
                     false,
@@ -58,7 +58,7 @@ proptest! {
                 if sql.trim().is_empty() {
                     continue;
                 }
-                let parsed = pg_query::parse(&sql);
+                let parsed = pg_query::parse(&sql, pg_query::ParserOptions::default());
                 prop_assert!(
                     parsed.is_ok(),
                     "pg_query rejected: {sql}\nerror: {:?}",

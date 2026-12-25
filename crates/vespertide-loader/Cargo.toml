@@ -4,7 +4,6 @@ version = "0.4.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 documentation.workspace = true
 description = "Loads migrations and models from filesystem"
 keywords = ["database", "migration", "schema", "orm", "sql"]
@@ -22,7 +21,7 @@ serde_yaml = "0.9"
 
 [dev-dependencies]
 tempfile = "3"
-rstest = "0.26"
+rstest = "0.29"
 serial_test = "4.0"
 
 [lints]

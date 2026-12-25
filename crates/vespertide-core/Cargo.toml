@@ -4,7 +4,6 @@ version = "0.4.0"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 documentation.workspace = true
 description = "Data models for tables, columns, constraints, indexes, and migration actions"
 keywords = ["database", "migration", "schema", "orm", "sql"]
@@ -14,7 +13,7 @@ readme = "../../README.md"
 [dependencies]
 proptest = { version = "1", optional = true, default-features = false, features = ["std", "bit-set"] }
 serde = { version = "1", features = ["derive"] }
-sea-orm = { version = "2.0.2", default-features = false }
+sea-orm = { version = "2.0.4", default-features = false }
 schemars = { version = "1.2", optional = true }
 thiserror = "2"
 vespertide-naming = { workspace = true }
@@ -27,7 +26,7 @@ schema = ["dep:schemars"]
 [dev-dependencies]
 criterion = { version = "0.8", features = ["html_reports"] }
 proptest = "1"
-rstest = "0.26"
+rstest = "0.29"
 serde_json = "1"
 
 [[bench]]

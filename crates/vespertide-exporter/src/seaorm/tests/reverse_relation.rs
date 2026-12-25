@@ -1,4 +1,5 @@
 use super::*;
+use rstest::rstest;
 
 #[test]
 fn test_reverse_relations_has_many() {
@@ -257,4 +258,82 @@ fn test_reverse_relations_unique_fk() {
     assert!(rendered.contains("pub settings:")); // singular field name
     // has_one should NOT have from/to attributes
     assert!(!rendered.contains("has_one, from"));
+}
+
+/// `table(columns)` with an `id` primary key. Each column is
+/// `(name, referenced table, unique)`.
+fn table_with_fks(name: &str, columns: &[(&str, &str, bool)]) -> TableDef {
+    use vespertide_core::{ColumnType, SimpleColumnType};
+
+    let column = |name: &str| ColumnDef {
+        name: name.into(),
+        r#type: ColumnType::Simple(SimpleColumnType::Integer),
+        nullable: false,
+        default: None,
+        comment: None,
+        primary_key: None,
+        unique: None,
+        index: None,
+        foreign_key: None,
+    };
+    let mut constraints = vec![TableConstraint::PrimaryKey {
+        auto_increment: false,
+        columns: vec!["id".into()],
+        strategy: vespertide_core::PrimaryKeyAdditionStrategy::default(),
+    }];
+    for (name, ref_table, unique) in columns {
+        constraints.push(TableConstraint::ForeignKey {
+            name: None,
+            columns: vec![(*name).into()],
+            ref_table: (*ref_table).into(),
+            ref_columns: vec!["id".into()],
+            on_delete: None,
+            on_update: None,
+            orphan_strategy: vespertide_core::ForeignKeyOrphanStrategy::default(),
+        });
+        if *unique {
+            constraints.push(TableConstraint::Unique {
+                name: None,
+                columns: vec![(*name).into()],
+                strategy: vespertide_core::UniqueConstraintStrategy::DeleteDuplicates {
+                    keep: vespertide_core::KeepPolicy::First,
+                },
+            });
+        }
+    }
+    TableDef {
+        name: name.into(),
+        description: None,
+        columns: std::iter::once("id")
+            .chain(columns.iter().map(|(name, ..)| *name))
+            .map(column)
+            .collect(),
+        constraints,
+    }
+}
+
+/// SeaORM ignores `via_rel` on `has_one`, so the pair never compiles (#220).
+#[rstest]
+#[case::two_fks_to_the_same_table(
+    &[],
+    &[("owner_id", "account", true), ("editor_id", "account", false)],
+    "pub owner_profiles: HasMany<super::profile::Entity>"
+)]
+#[case::tables_that_reference_each_other(
+    &[("main_profile_id", "profile", false)],
+    &[("account_id", "account", true)],
+    "pub profiles: HasMany<super::profile::Entity>"
+)]
+fn ambiguous_one_to_one_falls_back_to_has_many(
+    #[case] account_fks: &[(&str, &str, bool)],
+    #[case] profile_fks: &[(&str, &str, bool)],
+    #[case] expected: &str,
+) {
+    let account = table_with_fks("account", account_fks);
+    let schema = vec![account.clone(), table_with_fks("profile", profile_fks)];
+
+    let rendered = render_entity_with_schema(&account, &schema);
+
+    assert!(!rendered.contains("has_one"), "{rendered}");
+    assert!(rendered.contains(expected), "{rendered}");
 }

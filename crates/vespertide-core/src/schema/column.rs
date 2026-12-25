@@ -52,7 +52,7 @@ pub struct ColumnDef {
 /// let t1 = ColumnType::Simple(SimpleColumnType::Integer);
 /// let t2 = ColumnType::Complex(ComplexColumnType::Varchar { length: 255 });
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case", untagged)]
 pub enum ColumnType {

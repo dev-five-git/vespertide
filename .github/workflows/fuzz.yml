@@ -26,6 +26,12 @@ on:
         description: 'Per-target fuzz duration in seconds'
         default: '300'
 
+env:
+  # setup-rust-toolchain v2 denies cargo warnings unless this is set. Building one
+  # crate reports dependencies the others use as unused, so only the clippy job,
+  # which sees the whole workspace, denies them.
+  CARGO_BUILD_WARNINGS: warn
+
 jobs:
   fuzz:
     name: cargo-fuzz
@@ -42,7 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           toolchain: nightly
           # Pin the gnu host target. cargo-fuzz otherwise defaults to the
@@ -51,7 +57,7 @@ jobs:
           # crt-static libc is incompatible with `-Zsanitizer=address`.
           target: x86_64-unknown-linux-gnu
 
-      - uses: taiki-e/install-action@v2.86.3
+      - uses: taiki-e/install-action@v2.91.8
         with:
           tool: cargo-fuzz
 

@@ -4,16 +4,60 @@ mod index;
 mod primary_key;
 mod unique;
 
-use vespertide_core::{TableConstraint, TableDef};
+use vespertide_core::{KeepPolicy, TableConstraint, TableDef};
 
-use super::helpers::{build_sqlite_table_rebuild, require_table_in_schema};
-use super::types::{BuiltQuery, DatabaseBackend};
+use super::helpers::{
+    build_sqlite_table_rebuild, quote_ident, quote_idents, require_table_in_schema,
+};
+use super::types::{BuiltQuery, DatabaseBackend, RawSql};
 use crate::error::QueryError;
+
+/// `DELETE` that leaves one row per distinct `columns` value, chosen by `keep`
+/// in primary-key order.
+///
+/// - Rows with a NULL in any of `columns` are never touched: SQL treats NULLs
+///   as distinct, so they do not violate the UNIQUE that follows. Grouping them
+///   would silently delete all but one.
+/// - The ranked subquery is a derived table because `MySQL` rejects a
+///   `DELETE` that selects from its own target directly (error 1093).
+/// - `ROW_NUMBER` instead of `MIN`/`MAX`, which `PostgreSQL` does not define
+///   for `uuid` keys.
+fn build_dedupe_delete<T: AsRef<str>>(
+    backend: DatabaseBackend,
+    table: &str,
+    pk_column: &str,
+    columns: &[T],
+    keep: KeepPolicy,
+) -> BuiltQuery {
+    let order = match keep {
+        KeepPolicy::First => "ASC",
+        KeepPolicy::Last => "DESC",
+    };
+    let table = quote_ident(table, backend);
+    let pk = quote_ident(pk_column, backend);
+    let key = quote_idents(columns, backend);
+    let not_null = all_not_null(columns, backend);
+    BuiltQuery::Raw(RawSql::uniform(format!(
+        "DELETE FROM {table} WHERE {pk} IN (SELECT {pk} FROM (\
+         SELECT {pk}, ROW_NUMBER() OVER (PARTITION BY {key} ORDER BY {pk} {order}) AS vespertide_rank \
+         FROM {table} WHERE {not_null}) AS vespertide_ranked WHERE vespertide_rank > 1)"
+    )))
+}
+
+/// `"a" IS NOT NULL AND "b" IS NOT NULL`
+fn all_not_null<T: AsRef<str>>(columns: &[T], backend: DatabaseBackend) -> String {
+    let mut terms: Vec<String> = Vec::with_capacity(columns.len());
+    for column in columns {
+        let column = quote_ident(column.as_ref(), backend);
+        terms.push(format!("{column} IS NOT NULL"));
+    }
+    terms.join(" AND ")
+}
 
 /// Locate the single-column PRIMARY KEY for `table` in `current_schema`,
 /// returning `None` whenever the table has no usable PK (missing, composite,
-/// or the PK column appears inside `cols` — the last case would turn a
-/// `NOT IN (SELECT MIN(pk) ... GROUP BY pk)` cleanup into a tautology).
+/// or the PK column appears inside `cols` — in the last case every row is
+/// already distinct, so there is nothing to deduplicate).
 ///
 /// Shared by [`primary_key::build_primary_key`]'s pre-cleanup and
 /// [`unique::build_unique`]'s pre-cleanup; co-locating the resolver here

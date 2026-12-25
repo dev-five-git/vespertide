@@ -47,7 +47,7 @@ pub async fn cmd_status() -> Result<()> {
 
     println!(
         "{} {}",
-        "Applied migrations:".bright_cyan().bold(),
+        "Migration files:".bright_cyan().bold(),
         applied_plans.len().to_string().bright_yellow()
     );
     if let Some(latest) = applied_plans.last() {

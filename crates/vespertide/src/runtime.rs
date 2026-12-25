@@ -1,5 +1,6 @@
 use sea_orm::{
-    ConnectionTrait, DatabaseBackend, DatabaseConnection, QueryResult, Statement, TransactionTrait,
+    ConnectionTrait, DatabaseBackend, DatabaseConnection, DatabaseTransaction, QueryResult,
+    Statement, TransactionTrait,
 };
 
 use crate::MigrationError;
@@ -159,6 +160,69 @@ fn in_txn_timeout_sql(backend: DatabaseBackend, options: MigrationRuntimeOptions
     out
 }
 
+fn identifier_quote(backend: DatabaseBackend) -> char {
+    if matches!(backend, DatabaseBackend::MySql) {
+        '`'
+    } else {
+        '"'
+    }
+}
+
+/// Whether a `SQLite` migration recreates a table: `SQLite` cannot alter most of
+/// a table in place, so the generator copies it to `<table>_temp`, drops the
+/// original and renames the copy.
+fn rebuilds_table(sqlite_sql_blob: &str) -> bool {
+    split_sql_blob(sqlite_sql_blob).any(|sql| {
+        sql.trim_start().starts_with("ALTER TABLE") && sql.contains("_temp\" RENAME TO ")
+    })
+}
+
+/// Turn foreign-key enforcement off on the connection `txn` holds, returning
+/// whether it had been on.
+///
+/// With enforcement on, `DROP TABLE` first deletes the table's rows, which
+/// cascades into every child table (#214). The pragma is a no-op inside a
+/// transaction, and running it through the pool could reach a different
+/// connection, so the transaction is closed and reopened around it.
+#[cfg(not(tarpaulin_include))] // reason: every step awaits a live database
+async fn suspend_foreign_keys(txn: &DatabaseTransaction) -> Result<bool, MigrationError> {
+    let enforced = query(txn, "PRAGMA foreign_keys")
+        .await?
+        .first()
+        .and_then(|row| row.try_get_by_index::<i32>(0).ok())
+        == Some(1);
+    if enforced {
+        for sql in ["COMMIT", "PRAGMA foreign_keys = OFF", "BEGIN"] {
+            query(txn, sql).await?;
+        }
+    }
+    Ok(enforced)
+}
+
+/// Undo [`suspend_foreign_keys`], keeping or discarding what was applied, and
+/// leave an empty transaction for the caller to finish.
+#[cfg(not(tarpaulin_include))] // reason: every step awaits a live database
+async fn resume_foreign_keys(txn: &DatabaseTransaction, keep: bool) -> Result<(), MigrationError> {
+    let end = if keep { "COMMIT" } else { "ROLLBACK" };
+    for sql in [end, "PRAGMA foreign_keys = ON", "BEGIN"] {
+        query(txn, sql).await?;
+    }
+    Ok(())
+}
+
+#[cfg(not(tarpaulin_include))] // reason: every step awaits a live database
+async fn count_dangling_references(txn: &DatabaseTransaction) -> Result<usize, MigrationError> {
+    Ok(query(txn, "PRAGMA foreign_key_check").await?.len())
+}
+
+#[cfg(not(tarpaulin_include))] // reason: every step awaits a live database
+async fn query(txn: &DatabaseTransaction, sql: &str) -> Result<Vec<QueryResult>, MigrationError> {
+    let stmt = Statement::from_string(txn.get_database_backend(), sql.to_owned());
+    txn.query_all_raw(stmt)
+        .await
+        .map_err(|e| database_error(format!("Failed to execute SQL '{sql}': {e}"), e))
+}
+
 /// Irreducible shell: thin delegation to
 /// [`run_embedded_migrations_with_options`] with default options. The body
 /// is a single `await` and cannot be unit-tested without a live
@@ -213,11 +277,7 @@ pub async fn run_embedded_migrations_with_options(
     options: MigrationRuntimeOptions,
 ) -> Result<(), MigrationError> {
     let backend = pool.get_database_backend();
-    let q = if matches!(backend, DatabaseBackend::MySql) {
-        '`'
-    } else {
-        '"'
-    };
+    let q = identifier_quote(backend);
 
     let create_table_sql = format!(
         "CREATE TABLE IF NOT EXISTS {q}{version_table}{q} (version INTEGER PRIMARY KEY, id TEXT DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)"
@@ -265,6 +325,48 @@ pub async fn run_embedded_migrations_with_options(
         }
     }
 
+    let rebuilds = matches!(backend, DatabaseBackend::Sqlite)
+        && migrations
+            .iter()
+            .any(|migration| rebuilds_table(migration.sqlite_sql_blob));
+    let suspended = rebuilds && suspend_foreign_keys(&txn).await?;
+    let applied = apply_pending(&txn, version_table, verbose, migrations, suspended).await;
+    if suspended {
+        // Always runs, so the connection never returns to the pool with
+        // enforcement off. The migration's own error is the one worth reporting.
+        let resumed = resume_foreign_keys(&txn, applied.is_ok()).await;
+        applied?;
+        resumed?;
+    } else {
+        applied?;
+    }
+
+    txn.commit()
+        .await
+        .map_err(|e| database_error(format!("Failed to commit transaction: {e}"), e))?;
+
+    Ok(())
+}
+
+/// Apply every migration newer than the recorded version inside `txn`.
+///
+/// With `check_references` the foreign keys are compared before and after:
+/// enforcement is off while tables are rebuilt, so a migration that leaves new
+/// dangling references is refused here instead.
+#[cfg(not(tarpaulin_include))] // reason: every step awaits a live database
+#[expect(
+    clippy::print_stderr,
+    reason = "verbose runtime migrations stream progress diagnostics to stderr while leaving host stdout application-owned"
+)]
+async fn apply_pending(
+    txn: &DatabaseTransaction,
+    version_table: &str,
+    verbose: bool,
+    migrations: &[EmbeddedMigration],
+    check_references: bool,
+) -> Result<(), MigrationError> {
+    let backend = txn.get_database_backend();
+    let q = identifier_quote(backend);
     let select_sql = format!("SELECT MAX(version) as version FROM {q}{version_table}{q}");
     let stmt = Statement::from_string(backend, select_sql);
     let version_result = txn
@@ -289,6 +391,13 @@ pub async fn run_embedded_migrations_with_options(
     if verbose {
         eprintln!("[vespertide] Current database version: {version}");
     }
+
+    let dangling_before = if check_references && has_pending(migrations, version) {
+        // A schema whose keys cannot be checked at all is left as it was.
+        count_dangling_references(txn).await.ok()
+    } else {
+        None
+    };
 
     for migration in migrations {
         if version >= migration.version {
@@ -345,11 +454,32 @@ pub async fn run_embedded_migrations_with_options(
         }
     }
 
-    txn.commit()
-        .await
-        .map_err(|e| database_error(format!("Failed to commit transaction: {e}"), e))?;
-
+    if let Some(before) = dangling_before {
+        let after = count_dangling_references(txn).await?;
+        if let Some(left) = newly_dangling(before, after) {
+            return Err(MigrationError::Database {
+                message: format!(
+                    "Migration leaves {left} dangling foreign key reference(s); nothing was applied. \
+                     Foreign keys are not enforced while SQLite tables are rebuilt, so rows removed \
+                     by the same migration do not cascade. Run `PRAGMA foreign_key_check` after \
+                     removing those rows, or split the migration."
+                ),
+                source: None,
+            });
+        }
+    }
     Ok(())
+}
+
+fn has_pending(migrations: &[EmbeddedMigration], applied: u32) -> bool {
+    migrations
+        .iter()
+        .any(|migration| migration.version > applied)
+}
+
+/// How many references dangle that did not before, if any.
+fn newly_dangling(before: usize, after: usize) -> Option<usize> {
+    after.checked_sub(before).filter(|left| *left != 0)
 }
 
 fn collect_version_ids(rows: &[QueryResult]) -> std::collections::HashMap<u32, String> {
@@ -383,8 +513,42 @@ mod tests {
 
     use super::{
         EmbeddedMigration, MigrationRuntimeOptions, collect_version_ids, database_error,
-        in_txn_timeout_sql, pre_txn_timeout_sql, split_sql_blob,
+        has_pending, identifier_quote, in_txn_timeout_sql, newly_dangling, pre_txn_timeout_sql,
+        rebuilds_table, split_sql_blob,
     };
+
+    #[test]
+    fn only_table_rebuilds_need_foreign_keys_off() {
+        let rebuild = "CREATE TABLE \"user_temp\" (id integer);\0DROP TABLE \"user\";\0ALTER TABLE \"user_temp\" RENAME TO \"user\";\0";
+        assert!(rebuilds_table(rebuild));
+        assert!(!rebuilds_table(
+            "ALTER TABLE \"user\" RENAME TO \"account\";\0DROP TABLE \"post\";\0"
+        ));
+        assert!(!rebuilds_table(""));
+    }
+
+    #[test]
+    fn only_newer_versions_are_pending() {
+        let migrations = [1, 2].map(|v| EmbeddedMigration::new(v, "", "", "", "", ""));
+        assert!(has_pending(&migrations, 1));
+        assert!(!has_pending(&migrations, 2));
+        assert!(!has_pending(&migrations, 3));
+        assert!(!has_pending(&[], 0));
+    }
+
+    #[test]
+    fn only_new_dangling_references_count() {
+        assert_eq!(newly_dangling(1, 3), Some(2));
+        assert_eq!(newly_dangling(2, 2), None);
+        assert_eq!(newly_dangling(3, 1), None);
+    }
+
+    #[test]
+    fn identifiers_are_quoted_per_backend() {
+        assert_eq!(identifier_quote(DatabaseBackend::MySql), '`');
+        assert_eq!(identifier_quote(DatabaseBackend::Postgres), '"');
+        assert_eq!(identifier_quote(DatabaseBackend::Sqlite), '"');
+    }
 
     #[test]
     fn split_sql_blob_ignores_empty_segments() {
