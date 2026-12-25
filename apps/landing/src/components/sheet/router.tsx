@@ -8,6 +8,7 @@ import {
   useContext,
   useState,
 } from 'react'
+import type { PropsOf } from '@/types/props-of'
 
 import { SheetProvider } from '.'
 import { SheetContainerAnimator } from './container-animator'
@@ -68,7 +69,7 @@ function RouteTrigger({
   children,
   asChild,
   ...props
-}: ComponentProps<typeof Button<'button'>> & {
+}: PropsOf<typeof Button<'button'>> & {
   asChild?: boolean
   name: string
 }) {

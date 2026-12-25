@@ -1,7 +1,7 @@
 import { Box, Flex, Text, VStack } from '@devup-ui/react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import type { ComponentProps } from 'react'
+import type { PropsOf } from '@/types/props-of'
 
 import { Button } from '@/components/button'
 
@@ -239,7 +239,7 @@ function MaskIcon({
   icon: FeatureIconName | 'discord' | 'kakao'
   size?: string
   color?: string
-} & ComponentProps<typeof Box<'div'>>) {
+} & PropsOf<typeof Box<'div'>>) {
   return (
     <Box
       bg={color}

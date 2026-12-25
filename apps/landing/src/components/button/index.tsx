@@ -1,10 +1,10 @@
 import { Box, Center, Flex, Text } from '@devup-ui/react'
-import { ComponentProps } from 'react'
+import type { PropsOf } from '@/types/props-of'
 
 export function Button({
   children,
   ...props
-}: ComponentProps<typeof Center<'button'>>) {
+}: PropsOf<typeof Center<'button'>>) {
   return (
     <Center
       _active={{

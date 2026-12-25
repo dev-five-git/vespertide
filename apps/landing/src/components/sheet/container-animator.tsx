@@ -1,7 +1,8 @@
 'use client'
 import { Box, css } from '@devup-ui/react'
 import clsx from 'clsx'
-import { ComponentProps, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { PropsOf } from '@/types/props-of'
 
 import * as keyframes from './keyframes'
 
@@ -54,7 +55,7 @@ export function ContainerAnimator({
   setIsOpen,
   ref: refProp,
   ...props
-}: ComponentProps<typeof Box<'div'>> & {
+}: PropsOf<typeof Box<'div'>> & {
   position?: 'left' | 'right' | 'top' | 'bottom'
   isOpen: boolean
   setIsOpen: (isOpen: boolean) => void

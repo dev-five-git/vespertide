@@ -2,13 +2,14 @@
 
 import { Center, css, Grid, Text, VStack } from '@devup-ui/react'
 import Link from 'next/link'
-import { ComponentProps, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import type { PropsOf } from '@/types/props-of'
 
 import { MarkdownParser } from '../markdown-parser'
 import { useSearchContext } from './provider'
 
 export function Result(
-  props: Omit<ComponentProps<typeof VStack<'div'>>, 'children'>,
+  props: Omit<PropsOf<typeof VStack<'div'>>, 'children'>,
 ) {
   const { debouncedValue: query, insideClickRefs } = useSearchContext()
   const inputRef = Array.from(insideClickRefs.current).find(

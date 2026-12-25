@@ -9,6 +9,7 @@ export function Search(props: ComponentProps<typeof Input>) {
   const { value, setValue, setDimmed, insideClickRefs } = useSearchContext()
   return (
     <Input
+      aria-label="Search documentation"
       ref={(el) => {
         if (!el) return
         insideClickRefs.current.add(el)
@@ -18,8 +19,11 @@ export function Search(props: ComponentProps<typeof Input>) {
       }}
       classNames={{
         container: css({ flex: '1' }),
+        icon: css({ boxSize: '24px' }),
         input: css({
           w: '100%',
+          h: 'auto',
+          borderColor: 'light-dark(#E4E4E4, #434343)',
           pl: '48px',
           py: '8px',
           pr: '16px',
@@ -33,7 +37,9 @@ export function Search(props: ComponentProps<typeof Input>) {
       colors={{
         primary: 'var(--vespertidePrimary)',
         primaryFocus: 'var(--vespertidePrimary)',
-        border: 'var(--border)',
+        text: 'light-dark(#000, #FFF)',
+        inputBackground: 'light-dark(#FFF, #2E2E2E)',
+        inputPlaceholder: 'light-dark(#A9A8AB, #CBCBCB)',
       }}
       icon={
         <Box

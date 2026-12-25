@@ -1,12 +1,12 @@
 'use client'
 
 import { Box } from '@devup-ui/react'
-import { ComponentPropsWithoutRef } from 'react'
+import type { PropsOf } from '@/types/props-of'
 
 import { useHeader } from './header-provider'
 
 export function HeaderSentinel(
-  props: ComponentPropsWithoutRef<typeof Box<'div'>>,
+  props: PropsOf<typeof Box<'div'>>,
 ) {
   const { intersectionObserver, setIsSentinelVisible } = useHeader()
   return (

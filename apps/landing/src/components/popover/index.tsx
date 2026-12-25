@@ -3,12 +3,12 @@
 import { Button } from '@devup-ui/react'
 import {
   cloneElement,
-  ComponentProps,
   createContext,
   isValidElement,
   useContext,
   useState,
 } from 'react'
+import type { PropsOf } from '@/types/props-of'
 
 const PopoverContext = createContext<{
   open: boolean
@@ -36,7 +36,7 @@ export function PopoverTrigger({
   asChild,
   children,
   ...props
-}: ComponentProps<typeof Button<'button'>> & {
+}: PropsOf<typeof Button<'button'>> & {
   asChild?: boolean
   children: React.ReactNode
 }) {
