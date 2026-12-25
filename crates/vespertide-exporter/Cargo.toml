@@ -24,8 +24,8 @@ cli = ["dep:clap"]
 
 [dev-dependencies]
 criterion = { version = "0.8", features = ["html_reports"] }
-rstest = "0.26"
-insta = { version = "1.48", features = ["yaml"] }
+rstest = "0.29"
+insta = { version = "1.49", features = ["yaml"] }
 proptest = "1"
 vespertide-core = { workspace = true, features = ["arbitrary"] }
 

@@ -11,12 +11,12 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-napi = { version = "3.12", features = ["tokio_rt"] }
-napi-derive = "3.6"
+napi = { version = "3.18", features = ["tokio_rt"] }
+napi-derive = "3.9"
 vespertide-cli = { workspace = true }
 
 [build-dependencies]
-napi-build = "2.4"
+napi-build = "2.8"
 
 [lints]
 workspace = true

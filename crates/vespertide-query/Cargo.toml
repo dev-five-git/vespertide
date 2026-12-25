@@ -25,21 +25,21 @@ sea-query = { version = "1.0.2", features = ["thread-safe"] }
 
 [dev-dependencies]
 criterion = { version = "0.8", features = ["html_reports"] }
-rstest = "0.26"
-insta = "1.48"
+rstest = "0.29"
+insta = "1.49"
 proptest = "1"
 serial_test = "4.0"
 vespertide-core = { workspace = true, features = ["arbitrary"] }
 # Daemon-free SQL validation:
 # - rusqlite (bundled): in-memory SQLite for real execution checks (no system libsqlite needed)
 # - sqlparser:          pure-Rust 3-dialect SQL parser for Postgres/MySQL/SQLite syntax checks
-rusqlite = { version = "0.41", features = ["bundled"] }
-sqlparser = "0.62"
+rusqlite = { version = "0.44", features = ["bundled"] }
+sqlparser = "0.64"
 # pg_query = PostgreSQL's real C parser (libpg_query) via FFI, for strict PG
 # SQL validation. Windows (MSVC + GNU) is supported since libpg_query 16-5.1.0
 # / pg_query v5+ and CI-tested upstream, so NO platform gate — the test must
 # compile on every platform to avoid blind spots (see sql_pg_query.rs).
-pg_query = "6"
+pg_query = "18"
 
 [[bench]]
 name = "sql_benchmarks"

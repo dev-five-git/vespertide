@@ -19,8 +19,8 @@ thiserror = "2"
 
 [dev-dependencies]
 criterion = { version = "0.8", features = ["html_reports"] }
-rstest = "0.26"
-insta = "1.48"
+rstest = "0.29"
+insta = "1.49"
 proptest = "1"
 serial_test = "4.0"
 vespertide-core = { workspace = true, features = ["arbitrary"] }
