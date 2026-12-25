@@ -28,6 +28,7 @@ pub fn compute_full(
     let token_count = data.len();
     let uri_text = uri.as_str();
 
+    #[cfg(not(tarpaulin_include))] // reason: tracing macro expansion
     tracing::info!(
         target: "vespertide_lsp::handler",
         uri = %uri_text,
@@ -63,6 +64,7 @@ pub fn compute_range(
     let token_count = data.len();
     let uri_text = uri.as_str();
 
+    #[cfg(not(tarpaulin_include))] // reason: tracing macro expansion
     tracing::info!(
         target: "vespertide_lsp::handler",
         uri = %uri_text,

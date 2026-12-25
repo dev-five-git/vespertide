@@ -136,7 +136,8 @@ mod tests {
     use super::*;
     use crate::code_actions::compute as compute_code_actions;
     use crate::parser::DocumentFormat;
-    use crate::test_support::parse_json as parse;
+    use crate::test_support::{parse_json as parse, parse_yaml};
+    use rstest::rstest;
 
     fn find_pair<'tree>(node: Node<'tree>, source: &[u8], key_name: &str) -> Option<Node<'tree>> {
         let mut cursor = node.walk();
@@ -212,5 +213,29 @@ mod tests {
                 .iter()
                 .all(|a| a.title != "Swap reversed BETWEEN bounds")
         );
+    }
+
+    #[rstest]
+    #[case::plain("age > 0")]
+    #[case::double_quoted("\"age > 0\"")]
+    #[case::single_quoted("'age > 0'")]
+    fn find_check_expr_reads_every_yaml_scalar_style(#[case] written: &str) {
+        let src =
+            format!("name: u\nconstraints:\n  - type: check\n    name: c\n    expr: {written}\n");
+        let tree = parse_yaml(&src);
+        let cursor = src.find("age > 0").unwrap() + 1;
+
+        let found = find_check_expr_at(&tree, src.as_bytes(), cursor).expect("CHECK expr");
+
+        assert_eq!(&src[found.inner], "age > 0");
+    }
+
+    #[test]
+    fn enclosing_string_stops_at_structural_nodes() {
+        let tree = parse(r#"{"constraints":[]}"#);
+        let object = tree.root_node().named_child(0).unwrap();
+
+        assert_eq!(object.kind(), "object");
+        assert!(enclosing_string(object).is_none());
     }
 }

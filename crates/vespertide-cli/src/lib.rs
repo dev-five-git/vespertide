@@ -128,17 +128,21 @@ where
 {
     let cli = match Cli::try_parse_from(args) {
         Ok(cli) => cli,
-        Err(err) => {
-            // Swallow broken-pipe errors, as clap's own exit path does.
-            let _ = err.print();
-            return if err.exit_code() == 0 {
-                Ok(())
-            } else {
-                Err(CliError::Usage(err))
-            };
-        }
+        Err(err) => return report_usage(err),
     };
     run(cli).await.map_err(CliError::Failed)
+}
+
+/// Print what clap has to say. `--help` and `--version` arrive here too, as
+/// "errors" whose exit code is 0.
+fn report_usage(err: clap::Error) -> Result<(), CliError> {
+    // Swallow broken-pipe errors, as clap's own exit path does.
+    let _ = err.print();
+    if err.exit_code() == 0 {
+        Ok(())
+    } else {
+        Err(CliError::Usage(err))
+    }
 }
 
 /// Run the command line and return the process exit code.
@@ -154,17 +158,21 @@ where
 {
     let code = match main(args).await {
         Ok(()) => 0,
-        Err(err) => {
-            if let CliError::Failed(cause) = &err {
-                let _ = writeln!(std::io::stderr(), "Error: {cause:?}");
-            }
-            err.exit_code()
-        }
+        Err(err) => report_failure(&err),
     };
     // A host that keeps the process alive (the N-API bridge) gets no exit-time
     // flush, so drain line-buffered stdout before handing the code back.
     let _ = std::io::stdout().flush();
     code
+}
+
+/// Print a failed command's cause and return its exit code. Usage errors were
+/// already printed by [`report_usage`].
+fn report_failure(err: &CliError) -> u8 {
+    if let CliError::Failed(cause) = err {
+        let _ = writeln!(std::io::stderr(), "Error: {cause:?}");
+    }
+    err.exit_code()
 }
 
 #[cfg(test)]
