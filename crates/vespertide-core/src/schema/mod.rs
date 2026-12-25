@@ -1,5 +1,6 @@
 pub mod check_violation_strategy;
 pub mod column;
+mod column_type_serde;
 pub mod constraint;
 pub mod fk_orphan_strategy;
 pub mod foreign_key;

@@ -1,5 +1,4 @@
 use anyhow::Result;
-use chrono::Utc;
 use colored::Colorize;
 use vespertide_core::{MigrationAction, MigrationPlan, NarrowingStrategy, TableDef};
 use vespertide_planner::{
@@ -27,6 +26,7 @@ use crate::utils::{load_config, load_migrations, load_models};
 mod emit;
 mod parse;
 mod prompts;
+mod timestamp;
 mod timezones;
 mod write;
 
@@ -593,7 +593,7 @@ where
     plan.comment = Some(message);
     if plan.created_at.is_none() {
         // Record creation time in RFC3339 (UTC).
-        plan.created_at = Some(Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+        plan.created_at = Some(timestamp::rfc3339(std::time::SystemTime::now()));
     }
 
     let path = write::write_migration_file(&config, &plan).await?;

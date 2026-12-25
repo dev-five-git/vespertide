@@ -16,7 +16,6 @@ publish = true
 rayon = { workspace = true }
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 colored = "3"
 strsim = "0.11"
 dialoguer = "0.12"
