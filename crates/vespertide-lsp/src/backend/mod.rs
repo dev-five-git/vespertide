@@ -351,7 +351,7 @@ fn open_workspace_table(
     let tree = state.tree.clone()?;
     let parsed = match state.format {
         DocumentFormat::Json => serde_json::from_str::<vespertide_core::TableDef>(text).ok(),
-        DocumentFormat::Yaml => serde_yaml::from_str::<vespertide_core::TableDef>(text).ok(),
+        DocumentFormat::Yaml => yaml_serde::from_str::<vespertide_core::TableDef>(text).ok(),
     }?;
     let table = parsed.normalize().ok()?;
 

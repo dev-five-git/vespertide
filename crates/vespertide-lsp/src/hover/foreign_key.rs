@@ -72,7 +72,7 @@ fn ref_table_pair<'tree>(
 fn extract_column_summary(text: &str) -> String {
     match serde_json::from_str::<vespertide_core::TableDef>(text) {
         Ok(table) => column_summary(&table),
-        Err(_) => match serde_yaml::from_str::<vespertide_core::TableDef>(text) {
+        Err(_) => match yaml_serde::from_str::<vespertide_core::TableDef>(text) {
             Ok(table) => column_summary(&table),
             Err(_) => String::new(),
         },

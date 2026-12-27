@@ -25,8 +25,8 @@ fn format_json(text: &str) -> Option<String> {
 }
 
 fn format_yaml(text: &str) -> Option<String> {
-    let value: serde_yaml::Value = serde_yaml::from_str(text).ok()?;
-    let mut out = serde_yaml::to_string(&value).ok()?;
+    let value: yaml_serde::Value = yaml_serde::from_str(text).ok()?;
+    let mut out = yaml_serde::to_string(&value).ok()?;
     ensure_trailing_newline(&mut out);
     Some(out)
 }
@@ -60,8 +60,8 @@ mod tests {
         let text = "name: user\ncolumns: []\n";
         let pretty = format_yaml(text).unwrap();
 
-        let original: serde_yaml::Value = serde_yaml::from_str(text).unwrap();
-        let formatted: serde_yaml::Value = serde_yaml::from_str(&pretty).unwrap();
+        let original: yaml_serde::Value = yaml_serde::from_str(text).unwrap();
+        let formatted: yaml_serde::Value = yaml_serde::from_str(&pretty).unwrap();
         assert_eq!(original, formatted);
     }
 

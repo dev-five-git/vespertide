@@ -37,14 +37,14 @@ pub(crate) async fn write_yaml_with_schema<T: Serialize>(
     value: &T,
     schema_url: &str,
 ) -> Result<()> {
-    let mut value = serde_yaml::to_value(value).context("serialize value to yaml value")?;
-    if let serde_yaml::Value::Mapping(ref mut map) = value {
+    let mut value = yaml_serde::to_value(value).context("serialize value to yaml value")?;
+    if let yaml_serde::Value::Mapping(ref mut map) = value {
         map.insert(
-            serde_yaml::Value::String("$schema".to_string()),
-            serde_yaml::Value::String(schema_url.to_string()),
+            yaml_serde::Value::String("$schema".to_string()),
+            yaml_serde::Value::String(schema_url.to_string()),
         );
     }
-    let text = serde_yaml::to_string(&value).context("serialize yaml with schema")?;
+    let text = yaml_serde::to_string(&value).context("serialize yaml with schema")?;
     fs::write(path, text)
         .await
         .with_context(|| format!("write file: {}", path.display()))?;
@@ -229,7 +229,7 @@ mod tests {
                 strategy: vespertide_core::PrimaryKeyAdditionStrategy::default(),
             }],
         };
-        fs::write("models/users.yaml", serde_yaml::to_string(&table).unwrap()).unwrap();
+        fs::write("models/users.yaml", yaml_serde::to_string(&table).unwrap()).unwrap();
 
         let models = load_models(&VespertideConfig::default()).unwrap();
         assert_eq!(models.len(), 1);
@@ -298,12 +298,12 @@ mod tests {
         };
         fs::write(
             "migrations/0002_first.yaml",
-            serde_yaml::to_string(&plan1).unwrap(),
+            yaml_serde::to_string(&plan1).unwrap(),
         )
         .unwrap();
         fs::write(
             "migrations/0001_zero.yaml",
-            serde_yaml::to_string(&plan0).unwrap(),
+            yaml_serde::to_string(&plan0).unwrap(),
         )
         .unwrap();
 
