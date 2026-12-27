@@ -1,12 +1,13 @@
 //! The clean-up that runs ahead of `ADD CONSTRAINT` deletes production rows, so
-//! these tests look at the rows that are left rather than at the SQL text.
+//! these tests look at the rows that are left rather than at the SQL text. By
+//! default there is no clean-up: the rows stay and the database refuses.
 
 use rstest::rstest;
 use rusqlite::Connection;
 use vespertide_core::{
-    ColumnDef, ColumnType, ForeignKeyOrphanStrategy, KeepPolicy, MigrationAction,
-    PrimaryKeyAdditionStrategy, SimpleColumnType, TableConstraint, TableDef,
-    UniqueConstraintStrategy,
+    CheckViolationStrategy, ColumnDef, ColumnType, ConstraintKind, ForeignKeyOrphanStrategy,
+    KeepPolicy, MigrationAction, PrimaryKeyAdditionStrategy, SimpleColumnType, TableConstraint,
+    TableDef, UniqueConstraintStrategy,
 };
 use vespertide_query::{DatabaseBackend, build_action_queries};
 
@@ -54,23 +55,36 @@ fn foreign_key(
     }
 }
 
-/// Create `schema`, insert `rows`, add `constraint` to `target`, and return
-/// `target`'s rows as `1:a,b` separated by spaces.
+/// Add `constraint` and return `target`'s rows. See [`add_to`].
 fn left_after(
     schema: &[TableDef],
     rows: &str,
     target: &str,
     constraint: TableConstraint,
 ) -> String {
+    let (refused, left) = add_to(schema, rows, target, constraint);
+    assert_eq!(refused, None);
+    left
+}
+
+/// Create `schema`, insert `rows` and add `constraint` to `target` the way the
+/// migration runtime does. Returns why it was refused, if it was, and `target`'s
+/// rows as `1:a,b` separated by spaces.
+fn add_to(
+    schema: &[TableDef],
+    rows: &str,
+    target: &str,
+    constraint: TableConstraint,
+) -> (Option<String>, String) {
     let db = Connection::open_in_memory().unwrap();
     // As the migration runtime does while it rebuilds tables.
     db.pragma_update(None, "foreign_keys", false).unwrap();
     let run = |action: &MigrationAction, schema: &[TableDef]| {
-        for query in build_action_queries(DatabaseBackend::Sqlite, action, schema).unwrap() {
+        let queries = build_action_queries(DatabaseBackend::Sqlite, action, schema).unwrap();
+        queries.iter().try_for_each(|query| {
             let sql = query.build(DatabaseBackend::Sqlite);
-            db.execute_batch(&sql)
-                .unwrap_or_else(|e| panic!("{e}: {sql}"));
-        }
+            db.execute_batch(&sql).map_err(|e| format!("{e}: {sql}"))
+        })
     };
     for table in schema {
         let create = MigrationAction::CreateTable {
@@ -78,7 +92,7 @@ fn left_after(
             columns: table.columns.clone(),
             constraints: table.constraints.clone(),
         };
-        run(&create, &[]);
+        run(&create, &[]).unwrap();
     }
     db.execute_batch(rows).unwrap();
 
@@ -86,7 +100,16 @@ fn left_after(
         table: target.into(),
         constraint,
     };
-    run(&add, schema);
+    db.execute_batch("BEGIN").unwrap();
+    let added = run(&add, schema).and_then(|()| {
+        let mut dangling = db.prepare("PRAGMA foreign_key_check").unwrap();
+        if dangling.exists([]).unwrap() {
+            return Err("dangling reference left".into());
+        }
+        Ok(())
+    });
+    let end = if added.is_ok() { "COMMIT" } else { "ROLLBACK" };
+    db.execute_batch(end).unwrap();
 
     let found = schema.iter().find(|table| table.name == target).unwrap();
     let columns: Vec<String> = found.columns[1..]
@@ -98,9 +121,70 @@ fn left_after(
          (SELECT id || ':' || {} AS line FROM \"{target}\" ORDER BY id)",
         columns.join(" || ',' || ")
     );
-    let mut dangling = db.prepare("PRAGMA foreign_key_check").unwrap();
-    assert!(!dangling.exists([]).unwrap(), "dangling reference left");
-    db.query_row(&sql, [], |row| row.get(0)).unwrap()
+    let left = db.query_row(&sql, [], |row| row.get(0)).unwrap();
+    (added.err(), left)
+}
+
+/// The data belongs to whoever runs the migration: unless the file says
+/// otherwise nothing is deleted or changed, and the constraint is refused.
+#[rstest]
+#[case::unique(
+    TableConstraint::Unique {
+        name: None,
+        columns: vec!["parent_id".into()],
+        strategy: UniqueConstraintStrategy::default(),
+    },
+    "UNIQUE constraint failed"
+)]
+#[case::primary_key(
+    TableConstraint::PrimaryKey {
+        auto_increment: false,
+        columns: vec!["parent_id".into()],
+        strategy: PrimaryKeyAdditionStrategy::default(),
+    },
+    "UNIQUE constraint failed"
+)]
+#[case::foreign_key(
+    foreign_key(&["parent_id"], "parent", &["id"], ForeignKeyOrphanStrategy::default()),
+    "dangling"
+)]
+#[case::check(
+    TableConstraint::Check {
+        name: "small".into(),
+        expr: "parent_id < 9".into(),
+        strategy: CheckViolationStrategy::default(),
+    },
+    "CHECK constraint failed"
+)]
+fn by_default_bad_rows_stay_and_the_constraint_is_refused(
+    #[case] constraint: TableConstraint,
+    #[case] reason: &str,
+) {
+    let mut child = table("child", &["parent_id"]);
+    if constraint.kind() == ConstraintKind::PrimaryKey {
+        child.constraints.clear();
+    }
+    let schema = [table("parent", &[]), child];
+    let rows = "INSERT INTO parent VALUES (1); INSERT INTO child VALUES (1, 1), (2, 1), (3, 9)";
+
+    let (refused, left) = add_to(&schema, rows, "child", constraint.clone());
+
+    let refused = refused.expect("must be refused");
+    assert!(refused.contains(reason), "{refused}");
+    assert_eq!(left, "1:1 2:1 3:9");
+    let add = MigrationAction::AddConstraint {
+        table: "child".into(),
+        constraint,
+    };
+    for backend in [DatabaseBackend::Postgres, DatabaseBackend::MySql] {
+        for query in build_action_queries(backend, &add, &schema).unwrap() {
+            let sql = query.build(backend);
+            assert!(
+                !sql.starts_with("DELETE") && !sql.starts_with("UPDATE"),
+                "{sql}"
+            );
+        }
+    }
 }
 
 #[rstest]
@@ -117,6 +201,29 @@ fn unique_removes_duplicates_but_never_nulls(#[case] keep: KeepPolicy, #[case] l
     let schema = [table("account", &["phone"])];
 
     assert_eq!(left_after(&schema, rows, "account", unique), left);
+}
+
+/// NULL passes a CHECK, so only the rows that really break it are touched.
+#[rstest]
+#[case::nullify(
+    CheckViolationStrategy::NullifyViolatingColumn { column: "qty".into() },
+    "1:NULL 2:NULL 3:7"
+)]
+#[case::delete(CheckViolationStrategy::DeleteViolatingRows, "2:NULL 3:7")]
+fn check_only_touches_the_rows_that_break_it(
+    #[case] strategy: CheckViolationStrategy,
+    #[case] left: &str,
+) {
+    let check = TableConstraint::Check {
+        name: "positive".into(),
+        expr: "qty > 0".into(),
+        strategy,
+    };
+    let rows = "INSERT INTO item VALUES (1, -5), (2, NULL), (3, 7)";
+
+    let schema = [table("item", &["qty"])];
+
+    assert_eq!(left_after(&schema, rows, "item", check), left);
 }
 
 /// One NULL is enough to make a composite key distinct.
@@ -216,7 +323,9 @@ fn mysql_reads_the_target_through_a_derived_table() {
     let unique = TableConstraint::Unique {
         name: None,
         columns: vec!["parent_id".into()],
-        strategy: UniqueConstraintStrategy::default(),
+        strategy: UniqueConstraintStrategy::DeleteDuplicates {
+            keep: KeepPolicy::First,
+        },
     };
     assert!(build(unique).contains("IN (SELECT `id` FROM (SELECT `id`, ROW_NUMBER()"));
 }

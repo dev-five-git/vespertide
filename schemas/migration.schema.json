@@ -44,8 +44,21 @@
   ],
   "$defs": {
     "CheckViolationStrategy": {
-      "description": "How `AddConstraint(Check)` should handle pre-existing rows that\nviolate the CHECK predicate.\n\n\"Violation\" is computed statically by the narrow-shape parser in\n`vespertide-planner::validate::check_default` and the cleanup SQL is\nemitted by `vespertide-query::sql::add_constraint::check`. CHECK\nexpressions that exceed the narrow shape (function calls, AND/OR\ncomposition, subqueries) are *not* covered by either side ? the\ndetector skips them and no pre-cleanup is emitted.",
+      "description": "How `AddConstraint(Check)` should handle pre-existing rows that\nviolate the CHECK predicate.\n\n\"Violation\" is computed statically by the narrow-shape parser in\n`vespertide-planner::validate::check_default` and the cleanup SQL is\nemitted by `vespertide-query::sql::add_constraint::check`. CHECK\nexpressions that exceed the narrow shape (function calls, AND/OR\ncomposition, subqueries) are skipped by the detector, so the revision\nCLI does not ask about them and the default applies.",
       "oneOf": [
+        {
+          "description": "Leave the rows alone and let the migration fail if any of them violates\nthe predicate. The default, omitted from the JSON wire format.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "reject_violating_rows"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
         {
           "description": "Set the named column of every violating row to `NULL` ahead of\nthe `ADD CONSTRAINT`. The row is preserved; only the failing\nvalue is cleared.\n\nOnly applicable when `column` is nullable in the baseline; the\nSQL generator emits a runtime SQL error otherwise (UPDATE ...\nSET col = NULL violates the existing NOT NULL). The revision\nCLI's narrow-shape parser identifies the target column\nautomatically; the user rarely sets this directly in the model\nJSON.",
           "type": "object",
@@ -65,7 +78,7 @@
           ]
         },
         {
-          "description": "Delete the violating rows outright ahead of the\n`ADD CONSTRAINT`. Use when the violating rows are themselves\ninvalid (logically dangling records).\n\nThis is also the canonical default for the wire format: v0.1.x\nmodels carry no `strategy` field and so deserialize to\n`DeleteViolatingRows`. The revision CLI re-prompts for an\nexplicit choice, and the prompt offers\n`NullifyViolatingColumn { column }` when the narrow-shape\nparser can identify a nullable target column.",
+          "description": "Delete the violating rows outright ahead of the\n`ADD CONSTRAINT`. Use when the violating rows are themselves\ninvalid (logically dangling records).",
           "type": "object",
           "properties": {
             "kind": {
@@ -379,7 +392,7 @@
           ]
         },
         "orphan_strategy": {
-          "description": "Pre-cleanup strategy for orphan child rows when the FK is added to\na populated table. See [`ForeignKeyOrphanStrategy`] for semantics;\nthe canonical default ([`ForeignKeyOrphanStrategy::NullifyOrphans`])\nis omitted from the JSON wire format.\n\n**Stripped from `model.schema.json`** by the schema generator but\n**preserved in `migration.schema.json`**.",
+          "description": "Pre-cleanup strategy for orphan child rows when the FK is added to\na populated table. See [`ForeignKeyOrphanStrategy`] for semantics;\nthe default ([`ForeignKeyOrphanStrategy::RejectOrphans`]) is omitted\nfrom the JSON wire format.\n\n**Stripped from `model.schema.json`** by the schema generator but\n**preserved in `migration.schema.json`**.",
           "$ref": "#/$defs/ForeignKeyOrphanStrategy"
         },
         "ref_columns": {
@@ -402,6 +415,19 @@
     "ForeignKeyOrphanStrategy": {
       "description": "How `AddConstraint(ForeignKey)` should handle pre-existing orphan\nrows ? child rows whose FK column(s) reference a value that does\nnot exist in the parent table.\n\n\"Orphan\" is computed via the standard SQL `NOT EXISTS` correlated\nsubquery against the parent table; see\n`vespertide-query::sql::add_constraint::foreign_key` for the emitted\nSQL pattern.",
       "oneOf": [
+        {
+          "description": "Leave the rows alone and let the migration fail if there are orphans.\nThe default, omitted from the JSON wire format.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "reject_orphans"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
         {
           "description": "Set the FK column(s) of orphan child rows to `NULL` ahead of the\n`ADD CONSTRAINT`. The row is preserved; only the dangling\nreference is cleared.\n\nOnly applicable when **every** column of the FK is nullable; the\nSQL generator falls back to a runtime error if the user picks\nthis strategy on a NOT NULL column set.",
           "type": "object",
@@ -975,6 +1001,19 @@
       "description": "How `AddConstraint(PrimaryKey)` should handle pre-existing\nduplicate rows in the chosen column set.\n\n`KeepPolicy` is reused from `UniqueConstraintStrategy` (F2) -\n\"First\" / \"Last\" are defined by the table's surviving primary-key\nor row identity ordering. The cleanup SQL is emitted by\n`vespertide-query::sql::add_constraint::primary_key`.",
       "oneOf": [
         {
+          "description": "Leave the rows alone and let the migration fail if there are duplicates.\nThe default, omitted from the JSON wire format.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "reject_duplicates"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
           "description": "Emit a `DELETE` statement ahead of `ADD CONSTRAINT PRIMARY KEY`\nso only one row per group of new-PK duplicates survives.",
           "type": "object",
           "properties": {
@@ -1205,7 +1244,7 @@
       "description": "A table-level constraint produced by [`TableDef::normalize`].\n\nInline column constraints (`primary_key`, `unique`, `index`, `foreign_key`) declared in model\nJSON files are converted into `TableConstraint` variants during normalization. You rarely\nconstruct these directly; the planner and SQL generator consume them.\n\nThis enum is `#[non_exhaustive]`: new variants may be added in future releases.\nDownstream `match` expressions should include a wildcard arm.\n\n[`TableDef::normalize`]: crate::schema::TableDef::normalize",
       "oneOf": [
         {
-          "description": "Primary key constraint, optionally with auto-increment (serial / identity) semantics.\n\n`strategy` controls how pre-existing duplicate rows in the\nchosen column set are handled when this constraint is added to\nan already-populated table. The canonical default is\n[`PrimaryKeyAdditionStrategy::DeleteDuplicates { keep: KeepPolicy::First }`]\n(omitted from the JSON wire format). NULL violations on PK\ncolumns are handled separately by the F1 `fill_with` mechanism;\nthe revision CLI prompts for fill values on every nullable PK\ncolumn.\n\n`strategy` is **stripped from `model.schema.json`** but\n**preserved in `migration.schema.json`**.",
+          "description": "Primary key constraint, optionally with auto-increment (serial / identity) semantics.\n\n`strategy` controls how pre-existing duplicate rows in the\nchosen column set are handled when this constraint is added to\nan already-populated table. The default is\n[`PrimaryKeyAdditionStrategy::RejectDuplicates`]\n(omitted from the JSON wire format). NULL violations on PK\ncolumns are handled separately by the F1 `fill_with` mechanism;\nthe revision CLI prompts for fill values on every nullable PK\ncolumn.\n\n`strategy` is **stripped from `model.schema.json`** but\n**preserved in `migration.schema.json`**.",
           "type": "object",
           "properties": {
             "auto_increment": {
@@ -1232,7 +1271,7 @@
           ]
         },
         {
-          "description": "Unique constraint ensuring no two rows share the same value(s) in the listed columns.\n\n`strategy` controls how pre-existing duplicate rows are handled when\nthis constraint is added to an already-populated table. The\ncanonical default is [`UniqueConstraintStrategy::DeleteDuplicates { keep: KeepPolicy::First }`],\nwhich matches v0.1.x behaviour and is omitted from the JSON wire\nformat. Other strategies (e.g. `DeleteDuplicates`) emit a pre-cleanup\nstep ahead of `ADD CONSTRAINT` so the migration succeeds even when\nproduction data has duplicates.\n\n`strategy` is **stripped from `model.schema.json`** by the\nschema generator (`vespertide-schema-gen`), but **preserved in\n`migration.schema.json`** since migration files carry the\nrevision CLI's stamped choice.",
+          "description": "Unique constraint ensuring no two rows share the same value(s) in the listed columns.\n\n`strategy` controls how pre-existing duplicate rows are handled when\nthis constraint is added to an already-populated table. The default\nis [`UniqueConstraintStrategy::RejectDuplicates`] (omitted from the\nJSON wire format): the rows are left alone and the migration fails.\n`DeleteDuplicates` emits a pre-cleanup step ahead of `ADD CONSTRAINT`.\n\n`strategy` is **stripped from `model.schema.json`** by the\nschema generator (`vespertide-schema-gen`), but **preserved in\n`migration.schema.json`** since migration files carry the\nrevision CLI's stamped choice.",
           "type": "object",
           "properties": {
             "columns": {
@@ -1261,7 +1300,7 @@
           ]
         },
         {
-          "description": "Foreign key constraint linking columns in this table to columns in another table.\n\n`orphan_strategy` controls how pre-existing orphan rows are\nhandled when this constraint is added to an already-populated\ntable. The canonical default is\n[`ForeignKeyOrphanStrategy::NullifyOrphans`] (omitted from the\nJSON wire format). The revision CLI re-prompts the user for an\nexplicit choice; the default exists only so v0.1.x model files\ncontinue to deserialize.\n\n`orphan_strategy` is **stripped from `model.schema.json`** by\nthe schema generator but **preserved in `migration.schema.json`**.",
+          "description": "Foreign key constraint linking columns in this table to columns in another table.\n\n`orphan_strategy` controls how pre-existing orphan rows are\nhandled when this constraint is added to an already-populated\ntable. The default is [`ForeignKeyOrphanStrategy::RejectOrphans`]\n(omitted from the JSON wire format): the rows are left alone and the\nmigration fails.\n\n`orphan_strategy` is **stripped from `model.schema.json`** by\nthe schema generator but **preserved in `migration.schema.json`**.",
           "type": "object",
           "properties": {
             "columns": {
@@ -1321,7 +1360,7 @@
           ]
         },
         {
-          "description": "Arbitrary SQL CHECK expression enforced by the database on every write.\n\n`strategy` controls how pre-existing violating rows are handled when\nthis constraint is added to an already-populated table. The\ncanonical default is [`CheckViolationStrategy::NullifyViolatingColumn`]\n(omitted from the JSON wire format). The revision CLI re-prompts\nthe user for an explicit choice; the default exists only so v0.1.x\nmodel files continue to deserialize.\n\nCleanup SQL is emitted only when the expression matches a narrow\nrecognisable shape (`<col> <op> <literal>` or `<col> IN (...)`);\nmore complex expressions skip pre-cleanup and rely on the database\nto validate at apply time.\n\n`strategy` is **stripped from `model.schema.json`** but\n**preserved in `migration.schema.json`**.",
+          "description": "Arbitrary SQL CHECK expression enforced by the database on every write.\n\n`strategy` controls how pre-existing violating rows are handled when\nthis constraint is added to an already-populated table. The default\nis [`CheckViolationStrategy::RejectViolatingRows`] (omitted from the\nJSON wire format): the rows are left alone and the migration fails.\nThe revision CLI offers the others only when the expression matches a\nnarrow recognisable shape (`<col> <op> <literal>` or `<col> IN (...)`).\n\n`strategy` is **stripped from `model.schema.json`** but\n**preserved in `migration.schema.json`**.",
           "type": "object",
           "properties": {
             "expr": {
@@ -1380,7 +1419,20 @@
       "description": "How `AddConstraint(Unique)` should handle pre-existing duplicate rows.",
       "oneOf": [
         {
-          "description": "Emit a `DELETE` statement just before the `ADD CONSTRAINT` so only\none row per group of duplicates survives. `keep` picks which one.\nThis is the only strategy in v0.2 — see module docs.",
+          "description": "Leave the rows alone and let the migration fail if there are duplicates.\nThe default, omitted from the JSON wire format.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "reject_duplicates"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "description": "Emit a `DELETE` statement just before the `ADD CONSTRAINT` so only\none row per group of duplicates survives. `keep` picks which one.",
           "type": "object",
           "properties": {
             "keep": {

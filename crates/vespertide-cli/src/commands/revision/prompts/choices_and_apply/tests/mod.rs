@@ -194,7 +194,7 @@ fn fk_orphan_warning_h(nullable: bool, constraint_name: Option<&str>) -> FkOrpha
     "Nullify is available",
     " (constraint `fk_post_user`)"
 )]
-#[case::not_null_unnamed(false, None, "only Delete is available", "Adding FOREIGN KEY")]
+#[case::not_null_unnamed(false, None, "Nullify is unavailable", "Adding FOREIGN KEY")]
 fn format_fk_orphan_addition_header_branches(
     #[case] nullable: bool,
     #[case] name: Option<&str>,
@@ -215,6 +215,141 @@ fn format_fk_orphan_addition_header_branches(
     assert!(h.contains("user.(id)"));
 }
 
+#[test]
+fn the_first_answer_says_the_data_stays_and_the_migration_may_fail() {
+    let label = keep_data_label("orphan rows");
+    assert!(label.starts_with("Keep the data as it is"));
+    assert!(label.ends_with("fails if there are orphan rows"));
+}
+
+// ── prompt options ───────────────────────────────────────────────────
+
+// Each label sits next to what picking it does, so a label that says the rows
+// stay can not end up deleting them. The first one is what Enter takes.
+
+fn option<T>(label: &str, choice: T) -> (String, Option<T>) {
+    (label.to_string(), Some(choice))
+}
+
+fn cancel<T>() -> (String, Option<T>) {
+    ("Cancel migration".to_string(), None)
+}
+
+#[test]
+fn unique_options_delete_only_when_the_primary_key_can_pick_a_row() {
+    let keep = option(&keep_data_label("duplicates"), UniqueAdditionChoice::Reject);
+    let delete = UniqueAdditionChoice::DeleteDuplicates;
+    let options = |pk_kind| unique_addition_options(&uniq_warning(pk_kind, vec![]));
+
+    assert_eq!(
+        options(PkKind::SingleAutoCleanupCapable {
+            column: "id".into()
+        }),
+        [
+            keep.clone(),
+            option(
+                "Delete duplicates, keep FIRST (smallest PK)",
+                delete(KeepPolicy::First)
+            ),
+            option(
+                "Delete duplicates, keep LAST (largest PK)",
+                delete(KeepPolicy::Last)
+            ),
+            cancel(),
+        ]
+    );
+    assert_eq!(options(PkKind::None), [keep, cancel()]);
+}
+
+#[test]
+fn fk_orphan_options_nullify_only_nullable_columns() {
+    let keep = option(&keep_data_label("orphan rows"), FkOrphanChoice::Reject);
+    let options = |nullable| fk_orphan_addition_options(&fk_orphan_warning_h(nullable, None));
+
+    assert_eq!(
+        options(true),
+        [
+            keep.clone(),
+            option("Nullify orphan references", FkOrphanChoice::Nullify),
+            option("Delete orphan rows", FkOrphanChoice::Delete),
+            cancel(),
+        ]
+    );
+    assert_eq!(
+        options(false),
+        [
+            keep,
+            option(
+                "Delete orphan rows (Nullify unavailable: FK columns are NOT NULL)",
+                FkOrphanChoice::Delete
+            ),
+            cancel(),
+        ]
+    );
+}
+
+#[test]
+fn check_options_nullify_only_a_nullable_column() {
+    let keep = option(
+        &keep_data_label("violating rows"),
+        CheckViolationChoice::Reject,
+    );
+    let options = |nullable| check_addition_options(&check_addition_warning_h(nullable));
+
+    assert_eq!(
+        options(true),
+        [
+            keep.clone(),
+            option(
+                "Nullify the violating column",
+                CheckViolationChoice::Nullify {
+                    column: "price".into()
+                }
+            ),
+            option("Delete violating rows", CheckViolationChoice::Delete),
+            cancel(),
+        ]
+    );
+    assert_eq!(
+        options(false),
+        [
+            keep,
+            option(
+                "Delete violating rows (Nullify unavailable: target column is NOT NULL)",
+                CheckViolationChoice::Delete
+            ),
+            cancel(),
+        ]
+    );
+}
+
+#[test]
+fn pk_options_delete_only_when_the_old_key_can_pick_a_row() {
+    let keep = option(
+        &keep_data_label("duplicates"),
+        PrimaryKeyAdditionChoice::Reject,
+    );
+    let delete = PrimaryKeyAdditionChoice::DeleteDuplicates;
+    let options = |capable| pk_addition_options(&pk_warning_h(vec![], true, capable));
+
+    assert_eq!(
+        options(true),
+        [
+            keep.clone(),
+            option(
+                "Delete duplicates, keep FIRST (smallest baseline PK)",
+                delete(KeepPolicy::First)
+            ),
+            option(
+                "Delete duplicates, keep LAST (largest baseline PK)",
+                delete(KeepPolicy::Last)
+            ),
+            cancel(),
+        ]
+    );
+    assert_eq!(options(false), [keep, cancel()]);
+}
+
 // ── format_check_addition_header ─────────────────────────────────────
 
 fn check_addition_warning_h(nullable: bool) -> CheckAdditionWarning {
@@ -230,7 +365,7 @@ fn check_addition_warning_h(nullable: bool) -> CheckAdditionWarning {
 
 #[rstest]
 #[case::nullable(true, "Nullify is available")]
-#[case::not_null(false, "only Delete is available")]
+#[case::not_null(false, "Nullify is unavailable")]
 fn format_check_addition_header_branches(#[case] nullable: bool, #[case] expected: &str) {
     let h = strip(&format_check_addition_header(&check_addition_warning_h(
         nullable,

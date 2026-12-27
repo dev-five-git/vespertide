@@ -7,9 +7,9 @@ use super::{QueryError, TableDef, rebuild_sqlite_table_with_added_constraint};
 /// Build SQL for adding a CHECK constraint, plus the F4 pre-cleanup
 /// statement dictated by `strategy`.
 ///
-/// The cleanup is always emitted (on a table with no violating rows it
-/// is a no-op). SQL pattern (PG/MySQL/SQLite uniform):
+/// SQL pattern (PG/MySQL/SQLite uniform):
 ///
+/// - **`RejectViolatingRows`** (default): none. The database refuses the CHECK.
 /// - **`NullifyViolatingColumn { column }`**: `UPDATE table SET <column> = NULL WHERE NOT (<expr>);`
 /// - **`DeleteViolatingRows`**:               `DELETE FROM table WHERE NOT (<expr>);`
 ///
@@ -80,9 +80,7 @@ pub(super) fn build_check(
 }
 
 /// Emit the F4 pre-cleanup statement (UPDATE / DELETE) ahead of the
-/// `ADD CONSTRAINT CHECK`. Returns an empty `Vec` only when the
-/// strategy variant is unrecognised (future-proofing for
-/// `non_exhaustive`).
+/// `ADD CONSTRAINT CHECK`. Empty when the strategy leaves the rows alone.
 fn build_check_violation_cleanup(
     backend: DatabaseBackend,
     table: &str,
@@ -92,6 +90,7 @@ fn build_check_violation_cleanup(
     let quoted_table = quote_ident(table, backend);
 
     let sql = match strategy {
+        CheckViolationStrategy::RejectViolatingRows => return Ok(vec![]),
         CheckViolationStrategy::NullifyViolatingColumn { column } => {
             let quoted_col = quote_ident(column.as_str(), backend);
             format!("UPDATE {quoted_table} SET {quoted_col} = NULL WHERE NOT ({expr})")

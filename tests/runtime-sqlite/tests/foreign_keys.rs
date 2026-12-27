@@ -112,6 +112,42 @@ async fn a_rebuild_that_leaves_dangling_rows_is_refused() {
     assert_eq!(number(&db, "PRAGMA foreign_keys").await, 1);
 }
 
+/// `SQLite` does not check the rows it already has when a key is added, and by
+/// default the migration does not change them either (#229).
+#[tokio::test]
+async fn adding_a_key_that_rows_violate_is_refused() {
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let init = "CREATE TABLE \"parent\" (id INTEGER PRIMARY KEY);\0\
+        CREATE TABLE \"child\" (id INTEGER PRIMARY KEY, parent_id INTEGER);\0";
+    let add_key = "CREATE TABLE \"child_temp\" (id INTEGER PRIMARY KEY, parent_id INTEGER, \
+        FOREIGN KEY (parent_id) REFERENCES \"parent\" (id));\0\
+        INSERT INTO \"child_temp\" SELECT * FROM \"child\";\0\
+        DROP TABLE \"child\";\0\
+        ALTER TABLE \"child_temp\" RENAME TO \"child\";\0";
+    let first = EmbeddedMigration::new(1, "init", "init", "", "", init);
+    let second = EmbeddedMigration::new(2, "next", "next", "", "", add_key);
+    run_embedded_migrations(&db, "versions", false, &[first])
+        .await
+        .unwrap();
+    execute(&db, "INSERT INTO child VALUES (1, NULL), (2, 9)").await;
+    let first = EmbeddedMigration::new(1, "init", "init", "", "", init);
+    let both = [first, second];
+
+    let err = run_embedded_migrations(&db, "versions", false, &both)
+        .await
+        .unwrap_err();
+
+    assert!(err.to_string().contains("1 dangling"), "{err}");
+    assert_eq!(number(&db, "SELECT parent_id FROM child WHERE id = 2").await, 9);
+    assert_eq!(number(&db, "SELECT MAX(version) FROM versions").await, 1);
+
+    execute(&db, "UPDATE child SET parent_id = NULL WHERE id = 2").await;
+    run_embedded_migrations(&db, "versions", false, &both)
+        .await
+        .unwrap();
+    assert_eq!(number(&db, "SELECT MAX(version) FROM versions").await, 2);
+}
+
 /// Rows that dangled before the migration are not its fault.
 #[tokio::test]
 async fn rows_that_already_dangled_do_not_block_a_rebuild() {

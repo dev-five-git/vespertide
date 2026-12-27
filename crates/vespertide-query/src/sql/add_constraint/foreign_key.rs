@@ -14,14 +14,9 @@ fn render_fk_action_clause(prefix: &str, action: Option<&ReferenceAction>) -> St
 /// Build the SQL for `AddConstraint(ForeignKey)` plus the F3 pre-cleanup
 /// statement dictated by `orphan_strategy`.
 ///
-/// The cleanup is always emitted; on a table with no orphan rows it is a
-/// no-op (zero rows updated/deleted). Skipping it entirely would require
-/// proving statically that orphans cannot exist - vespertide treats the
-/// planner-side check (`find_fk_orphan_additions`) as advisory, not as a
-/// proof of absence.
-///
 /// SQL pattern (PG/MySQL/SQLite uniform):
 ///
+/// - **`RejectOrphans`** (default): none. The database refuses the key.
 /// - **`NullifyOrphans`**: `UPDATE child SET <fk_cols> = NULL WHERE <every fk_col> IS NOT NULL AND NOT EXISTS (SELECT 1 FROM parent WHERE <join>);`
 /// - **`DeleteOrphans`**:  `DELETE FROM child WHERE <every fk_col> IS NOT NULL AND NOT EXISTS (SELECT 1 FROM parent WHERE <join>);`
 ///
@@ -124,8 +119,7 @@ pub(super) fn build_foreign_key<T: AsRef<str>, U: AsRef<str>>(
 }
 
 /// Emit the F3 pre-cleanup statement (UPDATE / DELETE) ahead of the
-/// `ADD CONSTRAINT FOREIGN KEY`. Returns an empty `Vec` only when the
-/// strategy variant is unrecognised (future-proofing for `non_exhaustive`).
+/// `ADD CONSTRAINT FOREIGN KEY`. Empty when the strategy leaves the rows alone.
 fn build_fk_orphan_cleanup<T: AsRef<str>, U: AsRef<str>>(
     backend: DatabaseBackend,
     child_table: &str,
@@ -141,7 +135,7 @@ fn build_fk_orphan_cleanup<T: AsRef<str>, U: AsRef<str>>(
             ref_columns.len()
         )));
     }
-    if child_columns.is_empty() {
+    if child_columns.is_empty() || strategy == ForeignKeyOrphanStrategy::RejectOrphans {
         return Ok(vec![]);
     }
 

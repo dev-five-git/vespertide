@@ -526,7 +526,7 @@ async fn cmd_revision_core_edge1_multiple_violations_yield_multiple_error() {
 
 // ── F5 PK addition CHOICE apply path (line 239) ─────────────────────────
 
-/// User picks `ContinueWithoutCleanup` → covers mod.rs:239
+/// User picks `Reject` → covers mod.rs:239
 /// (`prompts::apply_pk_addition_choice(...)`).
 #[tokio::test]
 #[serial_test::serial]
@@ -545,7 +545,7 @@ async fn cmd_revision_core_pk_addition_continue_writes() {
         vec![pk_constraint("id")],
     );
     write_project_with_tables(&cfg, vec![baseline], vec![target]);
-    let pk_addition: PkAdditionFn = |_| Ok(Some(PrimaryKeyAdditionChoice::ContinueWithoutCleanup));
+    let pk_addition: PkAdditionFn = |_| Ok(Some(PrimaryKeyAdditionChoice::Reject));
     let remap_enum_values: RemapEnumValuesFn = |_| Ok(true);
     let prompts = RevisionPromptFns {
         pk_addition,

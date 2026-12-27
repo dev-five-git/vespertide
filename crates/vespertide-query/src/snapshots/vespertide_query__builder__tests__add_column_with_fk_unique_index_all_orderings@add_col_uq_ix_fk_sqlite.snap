@@ -11,8 +11,7 @@ CREATE UNIQUE INDEX "uq_product__category_id" ON "product" ("category_id")
 -- Action 2: AddConstraint { table: "product", constraint: Index { name: None, columns: ["category_id"] } }
 CREATE INDEX "ix_product__category_id" ON "product" ("category_id")
 
--- Action 3: AddConstraint { table: "product", constraint: ForeignKey { name: None, columns: ["category_id"], ref_table: "category", ref_columns: ["id"], on_delete: Some(Cascade), on_update: None, orphan_strategy: NullifyOrphans } }
-UPDATE "product" SET "category_id" = NULL WHERE "category_id" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "category" WHERE "category"."id" = "product"."category_id");
+-- Action 3: AddConstraint { table: "product", constraint: ForeignKey { name: None, columns: ["category_id"], ref_table: "category", ref_columns: ["id"], on_delete: Some(Cascade), on_update: None, orphan_strategy: RejectOrphans } }
 CREATE TABLE "product_temp" ( "id" integer, "category_id" integer, FOREIGN KEY ("category_id") REFERENCES "category" ("id") ON DELETE CASCADE );
 INSERT INTO "product_temp" ("id", "category_id") SELECT "id", "category_id" FROM "product";
 DROP TABLE "product";

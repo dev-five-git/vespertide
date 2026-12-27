@@ -233,6 +233,12 @@ exclude_re = [
     # on the COLUMN of the guard's `!` so the filter's `!` a few lines below is
     # not swept up - the two are indistinguishable by mutation text alone.
     "sql/create_table[.]rs:[0-9]+:77: delete ! in build_create_table",
+    # E24: interactive dialoguer shells (TTY-only), same as E4. What they offer
+    # and what each answer means is in the `*_addition_options` functions, and
+    # what an answer does to the plan is in `apply_*_addition_choice`; both are
+    # tested and stay in the gate.
+    "prompt_(unique|fk_orphan|check|pk)_additions",
+    "in select_option|replace select_option",
 ]
 
 # Focus on logic-heavy crates. Exclude:

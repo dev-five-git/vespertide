@@ -11,7 +11,7 @@ pub(super) fn add_constraint(
     let tbl = find_table_mut(schema, table)?;
     // Skip if an equivalent constraint already exists (e.g. inline index
     // was already promoted to table-level by normalize() during AddColumn).
-    if !tbl.constraints.contains(constraint) {
+    if !tbl.constraints.iter().any(|c| c.same_as(constraint)) {
         tbl.constraints.push(constraint.clone());
     }
     Ok(())
@@ -23,7 +23,7 @@ pub(super) fn remove_constraint(
     constraint: &TableConstraint,
 ) -> Result<(), PlannerError> {
     let tbl = find_table_mut(schema, table)?;
-    tbl.constraints.retain(|c| c != constraint);
+    tbl.constraints.retain(|c| !c.same_as(constraint));
     clear_inline_constraint_fields(table, tbl, constraint);
     Ok(())
 }
@@ -39,7 +39,7 @@ pub(super) fn replace_constraint(
     let existing = tbl
         .constraints
         .iter_mut()
-        .find(|c| *c == from)
+        .find(|c| c.same_as(from))
         .ok_or_else(|| {
             PlannerError::TableValidation(format!(
                 "constraint to replace not found on table '{table}': {from:?}"

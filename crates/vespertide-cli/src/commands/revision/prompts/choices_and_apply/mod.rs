@@ -100,16 +100,13 @@ fn format_default_change_header(warning: &DefaultChangeWarning) -> String {
 /// User's choice for a single F2 [`UniqueAdditionWarning`].
 ///
 /// The CLI maps these into `TableConstraint::Unique.strategy`:
-/// - `DeleteDuplicates(KeepPolicy)` → strategy set, SQL generator emits
-///   the `DELETE` of all but the first or last row by PK ahead of ADD.
-/// - `ContinueWithoutCleanup` → strategy left at default; the SQL
-///   generator falls back to bare ADD CONSTRAINT (no DELETE) for tables
-///   where PK shape can't drive auto-cleanup. The user accepts that
-///   apply may fail if duplicates exist.
+/// - `Reject` → no row is touched; the migration fails if duplicates exist.
+/// - `DeleteDuplicates(KeepPolicy)` → SQL generator emits the `DELETE` of all
+///   but the first or last row by PK ahead of ADD.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::commands::revision) enum UniqueAdditionChoice {
+    Reject,
     DeleteDuplicates(KeepPolicy),
-    ContinueWithoutCleanup,
 }
 
 /// Interactive resolution for a single F2 unique-addition.
@@ -117,10 +114,10 @@ pub(in crate::commands::revision) enum UniqueAdditionChoice {
 /// Returns `Ok(None)` to cancel the whole revision. The set of offered
 /// options is tailored to `warning.pk_kind`:
 ///
-/// - `SingleAutoCleanupCapable` → `KeepFirst` (default) / `KeepLast` /
-///   Continue / Cancel
+/// - `SingleAutoCleanupCapable` → `Reject` (default) / `KeepFirst` /
+///   `KeepLast` / Cancel
 /// - any other kind (composite PK, PK inside unique set, no PK) →
-///   `ContinueWithoutCleanup` / Cancel (auto-cleanup is unavailable)
+///   `Reject` / Cancel (auto-cleanup is unavailable)
 #[cfg(not(tarpaulin_include))]
 pub(in crate::commands::revision) fn prompt_unique_additions(
     warning: &UniqueAdditionWarning,
@@ -130,35 +127,52 @@ pub(in crate::commands::revision) fn prompt_unique_additions(
     println!("{}", format_unique_addition_header(warning));
     super::print_section_rule();
 
-    let auto_cleanup_available = matches!(warning.pk_kind, PkKind::SingleAutoCleanupCapable { .. });
+    select_option(
+        "  How should pre-existing duplicates be handled?",
+        unique_addition_options(warning),
+    )
+    .context("failed to read unique-addition choice")
+}
 
-    let mut labels: Vec<String> = Vec::new();
-    let mut outcomes: Vec<Option<UniqueAdditionChoice>> = Vec::new();
-    if auto_cleanup_available {
-        labels.push("Delete duplicates, keep FIRST (smallest PK, recommended default)".to_string());
-        outcomes.push(Some(UniqueAdditionChoice::DeleteDuplicates(
-            KeepPolicy::First,
-        )));
-        labels.push("Delete duplicates, keep LAST (largest PK)".to_string());
-        outcomes.push(Some(UniqueAdditionChoice::DeleteDuplicates(
-            KeepPolicy::Last,
-        )));
+fn unique_addition_options(warning: &UniqueAdditionWarning) -> PromptOptions<UniqueAdditionChoice> {
+    let mut options = vec![(
+        keep_data_label("duplicates"),
+        Some(UniqueAdditionChoice::Reject),
+    )];
+    if matches!(warning.pk_kind, PkKind::SingleAutoCleanupCapable { .. }) {
+        options.push((
+            "Delete duplicates, keep FIRST (smallest PK)".to_string(),
+            Some(UniqueAdditionChoice::DeleteDuplicates(KeepPolicy::First)),
+        ));
+        options.push((
+            "Delete duplicates, keep LAST (largest PK)".to_string(),
+            Some(UniqueAdditionChoice::DeleteDuplicates(KeepPolicy::Last)),
+        ));
     }
-    labels.push(
-        "Continue without auto-cleanup (DB will reject the migration if duplicates exist)"
-            .to_string(),
-    );
-    outcomes.push(Some(UniqueAdditionChoice::ContinueWithoutCleanup));
-    labels.push("Cancel migration".to_string());
-    outcomes.push(None);
+    options.push(("Cancel migration".to_string(), None));
+    options
+}
 
+/// What a prompt offers, in order: the label and what picking it means.
+/// `None` cancels the revision.
+type PromptOptions<T> = Vec<(String, Option<T>)>;
+
+/// Ask which of `options` to take. Enter takes the first one.
+#[cfg(not(tarpaulin_include))]
+fn select_option<T>(prompt: &str, options: PromptOptions<T>) -> Result<Option<T>> {
+    let (labels, mut outcomes): (Vec<_>, Vec<_>) = options.into_iter().unzip();
     let selection = Select::new()
-        .with_prompt("  How should pre-existing duplicates be handled?")
+        .with_prompt(prompt)
         .items(&labels)
         .default(0)
-        .interact()
-        .context("failed to read unique-addition choice")?;
-    Ok(outcomes[selection])
+        .interact()?;
+    Ok(outcomes.swap_remove(selection))
+}
+
+/// First and default answer to every "what about the rows already there?"
+/// prompt: the data belongs to the user, so vespertide does not change it.
+fn keep_data_label(rows: &str) -> String {
+    format!("Keep the data as it is (recommended): the migration fails if there are {rows}")
 }
 
 fn format_unique_addition_header(warning: &UniqueAdditionWarning) -> String {
@@ -228,25 +242,21 @@ pub(in crate::commands::revision) fn apply_unique_addition_choice(
         UniqueAdditionChoice::DeleteDuplicates(keep) => {
             *strategy = UniqueConstraintStrategy::DeleteDuplicates { keep };
         }
-        UniqueAdditionChoice::ContinueWithoutCleanup => {
-            // Strategy field stays at its default `DeleteDuplicates { First }`;
-            // the SQL generator's PK-shape fallback emits no DELETE for
-            // tables without a usable PK, so this records intent without
-            // changing SQL output.
-        }
+        UniqueAdditionChoice::Reject => *strategy = UniqueConstraintStrategy::RejectDuplicates,
     }
 }
 
 /// F3 (FK with orphan rows) - user resolution for an
 /// `AddConstraint(ForeignKey)` on a baseline-existing column.
 ///
-/// `Nullify` and `Delete` map 1-to-1 to
-/// [`ForeignKeyOrphanStrategy`] variants. `Nullify` is only offered
+/// The choices map 1-to-1 to [`ForeignKeyOrphanStrategy`] variants. `Nullify` is only offered
 /// when [`FkOrphanAdditionWarning::all_columns_nullable`] is `true` -
 /// the SQL `UPDATE child SET col = NULL` would otherwise violate the
 /// NOT NULL constraint on the column being NULL-ed out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::commands::revision) enum FkOrphanChoice {
+    /// Map to [`ForeignKeyOrphanStrategy::RejectOrphans`].
+    Reject,
     /// Map to [`ForeignKeyOrphanStrategy::NullifyOrphans`].
     Nullify,
     /// Map to [`ForeignKeyOrphanStrategy::DeleteOrphans`].
@@ -268,30 +278,32 @@ pub(in crate::commands::revision) fn prompt_fk_orphan_additions(
     println!("{}", format_fk_orphan_addition_header(warning));
     super::print_section_rule();
 
-    let mut labels: Vec<String> = Vec::new();
-    let mut outcomes: Vec<Option<FkOrphanChoice>> = Vec::new();
+    select_option(
+        "  How should pre-existing orphan rows be handled?",
+        fk_orphan_addition_options(warning),
+    )
+    .context("failed to read fk-orphan-addition choice")
+}
 
+fn fk_orphan_addition_options(warning: &FkOrphanAdditionWarning) -> PromptOptions<FkOrphanChoice> {
+    let mut options = vec![(keep_data_label("orphan rows"), Some(FkOrphanChoice::Reject))];
     if warning.all_columns_nullable {
-        labels
-            .push("Nullify orphan references (less destructive, recommended default)".to_string());
-        outcomes.push(Some(FkOrphanChoice::Nullify));
-        labels.push("Delete orphan rows".to_string());
-        outcomes.push(Some(FkOrphanChoice::Delete));
+        options.push((
+            "Nullify orphan references".to_string(),
+            Some(FkOrphanChoice::Nullify),
+        ));
+        options.push((
+            "Delete orphan rows".to_string(),
+            Some(FkOrphanChoice::Delete),
+        ));
     } else {
-        labels
-            .push("Delete orphan rows (Nullify unavailable: FK columns are NOT NULL)".to_string());
-        outcomes.push(Some(FkOrphanChoice::Delete));
+        options.push((
+            "Delete orphan rows (Nullify unavailable: FK columns are NOT NULL)".to_string(),
+            Some(FkOrphanChoice::Delete),
+        ));
     }
-    labels.push("Cancel migration".to_string());
-    outcomes.push(None);
-
-    let selection = Select::new()
-        .with_prompt("  How should pre-existing orphan rows be handled?")
-        .items(&labels)
-        .default(0)
-        .interact()
-        .context("failed to read fk-orphan-addition choice")?;
-    Ok(outcomes[selection])
+    options.push(("Cancel migration".to_string(), None));
+    options
 }
 
 fn format_fk_orphan_addition_header(warning: &FkOrphanAdditionWarning) -> String {
@@ -308,7 +320,7 @@ fn format_fk_orphan_addition_header(warning: &FkOrphanAdditionWarning) -> String
     let nullable_hint = if warning.all_columns_nullable {
         "FK columns are nullable - Nullify is available.".to_string()
     } else {
-        "FK columns are NOT NULL - only Delete is available.".to_string()
+        "FK columns are NOT NULL - Nullify is unavailable.".to_string()
     };
     let constraint_label = warning
         .constraint_name
@@ -344,6 +356,7 @@ pub(in crate::commands::revision) fn apply_fk_orphan_addition_choice(
         return;
     };
     *orphan_strategy = match choice {
+        FkOrphanChoice::Reject => ForeignKeyOrphanStrategy::RejectOrphans,
         FkOrphanChoice::Nullify => ForeignKeyOrphanStrategy::NullifyOrphans,
         FkOrphanChoice::Delete => ForeignKeyOrphanStrategy::DeleteOrphans,
     };
@@ -353,11 +366,12 @@ pub(in crate::commands::revision) fn apply_fk_orphan_addition_choice(
 /// `AddConstraint(Check)` whose expression matches the narrow shape
 /// against a baseline-existing table.
 ///
-/// `Nullify` and `Delete` map 1-to-1 to [`CheckViolationStrategy`]
-/// variants. `Nullify` is only offered when the target column is
+/// The choices map 1-to-1 to [`CheckViolationStrategy`] variants. `Nullify` is only offered when the target column is
 /// nullable in the baseline.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::commands::revision) enum CheckViolationChoice {
+    /// Map to [`CheckViolationStrategy::RejectViolatingRows`].
+    Reject,
     /// Map to [`CheckViolationStrategy::NullifyViolatingColumn { column }`].
     Nullify {
         /// Target column carried from the warning so the SQL emitter
@@ -383,34 +397,37 @@ pub(in crate::commands::revision) fn prompt_check_additions(
     println!("{}", format_check_addition_header(warning));
     super::print_section_rule();
 
-    let mut labels: Vec<String> = Vec::new();
-    let mut outcomes: Vec<Option<CheckViolationChoice>> = Vec::new();
+    select_option(
+        "  How should pre-existing violating rows be handled?",
+        check_addition_options(warning),
+    )
+    .context("failed to read check-addition choice")
+}
 
+fn check_addition_options(warning: &CheckAdditionWarning) -> PromptOptions<CheckViolationChoice> {
+    let mut options = vec![(
+        keep_data_label("violating rows"),
+        Some(CheckViolationChoice::Reject),
+    )];
     if warning.target_column_nullable {
-        labels.push(
-            "Nullify the violating column (less destructive, recommended default)".to_string(),
-        );
-        outcomes.push(Some(CheckViolationChoice::Nullify {
-            column: warning.target_column.clone(),
-        }));
-        labels.push("Delete violating rows".to_string());
-        outcomes.push(Some(CheckViolationChoice::Delete));
+        options.push((
+            "Nullify the violating column".to_string(),
+            Some(CheckViolationChoice::Nullify {
+                column: warning.target_column.clone(),
+            }),
+        ));
+        options.push((
+            "Delete violating rows".to_string(),
+            Some(CheckViolationChoice::Delete),
+        ));
     } else {
-        labels.push(
+        options.push((
             "Delete violating rows (Nullify unavailable: target column is NOT NULL)".to_string(),
-        );
-        outcomes.push(Some(CheckViolationChoice::Delete));
+            Some(CheckViolationChoice::Delete),
+        ));
     }
-    labels.push("Cancel migration".to_string());
-    outcomes.push(None);
-
-    let selection = Select::new()
-        .with_prompt("  How should pre-existing violating rows be handled?")
-        .items(&labels)
-        .default(0)
-        .interact()
-        .context("failed to read check-addition choice")?;
-    Ok(outcomes[selection].clone())
+    options.push(("Cancel migration".to_string(), None));
+    options
 }
 
 fn format_check_addition_header(warning: &CheckAdditionWarning) -> String {
@@ -422,7 +439,7 @@ fn format_check_addition_header(warning: &CheckAdditionWarning) -> String {
     let nullable_hint = if warning.target_column_nullable {
         "Column is nullable - Nullify is available.".to_string()
     } else {
-        "Column is NOT NULL - only Delete is available.".to_string()
+        "Column is NOT NULL - Nullify is unavailable.".to_string()
     };
     format!(
         "  {} Adding CHECK `{}` ({}) on existing rows\n  Target: {target}\n  {nullable_hint}",
@@ -450,6 +467,7 @@ pub(in crate::commands::revision) fn apply_check_addition_choice(
         return;
     };
     *strategy = match choice {
+        CheckViolationChoice::Reject => CheckViolationStrategy::RejectViolatingRows,
         CheckViolationChoice::Nullify { column } => {
             CheckViolationStrategy::NullifyViolatingColumn {
                 column: column.into(),
@@ -474,12 +492,10 @@ pub(in crate::commands::revision) fn apply_check_addition_choice(
 /// `warning.nullable_columns`, which fires later in the revision flow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::commands::revision) enum PrimaryKeyAdditionChoice {
+    /// Map to [`PrimaryKeyAdditionStrategy::RejectDuplicates`].
+    Reject,
     /// Map to [`PrimaryKeyAdditionStrategy::DeleteDuplicates { keep }`].
     DeleteDuplicates(KeepPolicy),
-    /// Acknowledge the warning without auto-cleanup. Used when
-    /// duplicates are already prevented (baseline UNIQUE) or the
-    /// baseline shape can't drive auto-cleanup (composite / no PK).
-    ContinueWithoutCleanup,
 }
 
 /// Per-warning interactive prompt for F5. Returns `None` when the user
@@ -493,35 +509,34 @@ pub(in crate::commands::revision) fn prompt_pk_additions(
     println!("{}", format_pk_addition_header(warning));
     super::print_section_rule();
 
-    let mut labels: Vec<String> = Vec::new();
-    let mut outcomes: Vec<Option<PrimaryKeyAdditionChoice>> = Vec::new();
+    select_option(
+        "  How should the PRIMARY KEY addition handle existing data?",
+        pk_addition_options(warning),
+    )
+    .context("failed to read pk-addition choice")
+}
 
+fn pk_addition_options(
+    warning: &PrimaryKeyAdditionWarning,
+) -> PromptOptions<PrimaryKeyAdditionChoice> {
+    let mut options = vec![(
+        keep_data_label("duplicates"),
+        Some(PrimaryKeyAdditionChoice::Reject),
+    )];
     if warning.auto_cleanup_capable {
-        labels.push(
-            "Delete duplicates, keep FIRST (smallest baseline PK, recommended default)".to_string(),
-        );
-        outcomes.push(Some(PrimaryKeyAdditionChoice::DeleteDuplicates(
-            KeepPolicy::First,
-        )));
-        labels.push("Delete duplicates, keep LAST (largest baseline PK)".to_string());
-        outcomes.push(Some(PrimaryKeyAdditionChoice::DeleteDuplicates(
-            KeepPolicy::Last,
-        )));
+        options.push((
+            "Delete duplicates, keep FIRST (smallest baseline PK)".to_string(),
+            Some(PrimaryKeyAdditionChoice::DeleteDuplicates(
+                KeepPolicy::First,
+            )),
+        ));
+        options.push((
+            "Delete duplicates, keep LAST (largest baseline PK)".to_string(),
+            Some(PrimaryKeyAdditionChoice::DeleteDuplicates(KeepPolicy::Last)),
+        ));
     }
-    labels.push(
-        "Continue without auto-cleanup (NULL fill-with prompts will follow if needed)".to_string(),
-    );
-    outcomes.push(Some(PrimaryKeyAdditionChoice::ContinueWithoutCleanup));
-    labels.push("Cancel migration".to_string());
-    outcomes.push(None);
-
-    let selection = Select::new()
-        .with_prompt("  How should the PRIMARY KEY addition handle existing data?")
-        .items(&labels)
-        .default(0)
-        .interact()
-        .context("failed to read pk-addition choice")?;
-    Ok(outcomes[selection])
+    options.push(("Cancel migration".to_string(), None));
+    options
 }
 
 fn format_pk_addition_header(warning: &PrimaryKeyAdditionWarning) -> String {
@@ -574,9 +589,8 @@ pub(in crate::commands::revision) fn apply_pk_addition_choice(
         PrimaryKeyAdditionChoice::DeleteDuplicates(keep) => {
             *strategy = PrimaryKeyAdditionStrategy::DeleteDuplicates { keep };
         }
-        PrimaryKeyAdditionChoice::ContinueWithoutCleanup => {
-            // Strategy stays at default; the SQL emit will fall back
-            // to no-op cleanup when the baseline shape isn't usable.
+        PrimaryKeyAdditionChoice::Reject => {
+            *strategy = PrimaryKeyAdditionStrategy::RejectDuplicates;
         }
     }
 }

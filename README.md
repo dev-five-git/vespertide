@@ -228,6 +228,22 @@ vespertide revision -m "add status column"
 
 The only exception is adding `fill_with` values when prompted (for NOT NULL columns without defaults).
 
+### Rows that break a new constraint
+
+Adding a UNIQUE, PRIMARY KEY, FOREIGN KEY or CHECK constraint to a table that already has rows can fail because of those rows. Vespertide does not change them on its own: the database refuses the constraint, the migration fails, and you fix the data and run it again.
+
+If you would rather have the migration clean up, pick it when `vespertide revision` asks. The choice is written to the migration file:
+
+| Constraint | Default | Clean-up you can pick |
+|------------|---------|-----------------------|
+| UNIQUE, PRIMARY KEY | `reject_duplicates` | `delete_duplicates` (keep the `first` or `last` row) |
+| FOREIGN KEY | `reject_orphans` | `nullify_orphans`, `delete_orphans` |
+| CHECK | `reject_violating_rows` | `nullify_violating_column`, `delete_violating_rows` |
+
+PostgreSQL and SQLite roll a refused migration back as a whole. MySQL commits every DDL statement, so what the same migration did before the refused statement stays applied.
+
+Up to 0.5 a file without a `strategy` meant "delete" (or "set to NULL" for foreign keys). From 0.6 it means "leave the rows alone". This only matters for migrations that have not run yet.
+
 ## Supported Databases
 
 | Database | Identifier Quoting | Notes |

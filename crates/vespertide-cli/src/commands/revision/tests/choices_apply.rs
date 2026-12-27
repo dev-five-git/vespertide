@@ -74,13 +74,11 @@ fn apply_unique_choice_delete_duplicates_sets_strategy() {
 }
 
 #[test]
-fn apply_unique_choice_continue_keeps_default_strategy() {
+fn apply_unique_choice_reject_takes_back_a_deletion() {
     let mut plan = unique_add_plan();
-    apply_unique_addition_choice(
-        &mut plan,
-        &unique_warning(),
-        UniqueAdditionChoice::ContinueWithoutCleanup,
-    );
+    let delete = UniqueAdditionChoice::DeleteDuplicates(vespertide_core::KeepPolicy::First);
+    apply_unique_addition_choice(&mut plan, &unique_warning(), delete);
+    apply_unique_addition_choice(&mut plan, &unique_warning(), UniqueAdditionChoice::Reject);
     let MigrationAction::AddConstraint {
         constraint: TableConstraint::Unique { strategy, .. },
         ..
@@ -88,7 +86,7 @@ fn apply_unique_choice_continue_keeps_default_strategy() {
     else {
         panic!()
     };
-    assert_eq!(*strategy, UniqueConstraintStrategy::default());
+    assert_eq!(*strategy, UniqueConstraintStrategy::RejectDuplicates);
 }
 
 #[test]
@@ -96,7 +94,7 @@ fn apply_unique_choice_oor_action_index_noop() {
     let mut plan = unique_add_plan();
     let mut w = unique_warning();
     w.action_index = 99;
-    apply_unique_addition_choice(&mut plan, &w, UniqueAdditionChoice::ContinueWithoutCleanup);
+    apply_unique_addition_choice(&mut plan, &w, UniqueAdditionChoice::Reject);
 }
 
 #[test]
@@ -104,11 +102,7 @@ fn apply_unique_choice_wrong_action_variant_noop() {
     let mut plan = plan_of(vec![MigrationAction::RawSql {
         sql: "select 1".into(),
     }]);
-    apply_unique_addition_choice(
-        &mut plan,
-        &unique_warning(),
-        UniqueAdditionChoice::ContinueWithoutCleanup,
-    );
+    apply_unique_addition_choice(&mut plan, &unique_warning(), UniqueAdditionChoice::Reject);
     assert!(matches!(plan.actions[0], MigrationAction::RawSql { .. }));
 }
 
@@ -171,6 +165,15 @@ fn apply_fk_orphan_choice_delete_sets_strategy() {
         panic!()
     };
     assert_eq!(*orphan_strategy, ForeignKeyOrphanStrategy::DeleteOrphans);
+}
+
+#[test]
+fn apply_fk_orphan_choice_reject_takes_back_a_deletion() {
+    let mut plan = fk_add_plan();
+    let warning = fk_orphan_warning(true);
+    apply_fk_orphan_addition_choice(&mut plan, &warning, FkOrphanChoice::Delete);
+    apply_fk_orphan_addition_choice(&mut plan, &warning, FkOrphanChoice::Reject);
+    assert_eq!(plan, fk_add_plan());
 }
 
 #[test]
@@ -253,6 +256,15 @@ fn apply_check_addition_choice_delete_sets_strategy() {
 }
 
 #[test]
+fn apply_check_addition_choice_reject_takes_back_a_deletion() {
+    let mut plan = check_add_plan();
+    let warning = check_addition_warning(true);
+    apply_check_addition_choice(&mut plan, &warning, CheckViolationChoice::Delete);
+    apply_check_addition_choice(&mut plan, &warning, CheckViolationChoice::Reject);
+    assert_eq!(plan, check_add_plan());
+}
+
+#[test]
 fn apply_check_addition_choice_oor_and_wrong_variant_noop() {
     let mut plan = check_add_plan();
     let mut w = check_addition_warning(true);
@@ -316,13 +328,11 @@ fn apply_pk_choice_delete_duplicates_sets_strategy() {
 }
 
 #[test]
-fn apply_pk_choice_continue_keeps_default() {
+fn apply_pk_choice_reject_takes_back_a_deletion() {
     let mut plan = pk_add_plan();
-    apply_pk_addition_choice(
-        &mut plan,
-        &pk_warning(),
-        PrimaryKeyAdditionChoice::ContinueWithoutCleanup,
-    );
+    let delete = PrimaryKeyAdditionChoice::DeleteDuplicates(vespertide_core::KeepPolicy::First);
+    apply_pk_addition_choice(&mut plan, &pk_warning(), delete);
+    apply_pk_addition_choice(&mut plan, &pk_warning(), PrimaryKeyAdditionChoice::Reject);
     let MigrationAction::AddConstraint {
         constraint: TableConstraint::PrimaryKey { strategy, .. },
         ..
@@ -330,7 +340,7 @@ fn apply_pk_choice_continue_keeps_default() {
     else {
         panic!()
     };
-    assert_eq!(*strategy, PrimaryKeyAdditionStrategy::default());
+    assert_eq!(*strategy, PrimaryKeyAdditionStrategy::RejectDuplicates);
 }
 
 #[test]
@@ -338,18 +348,10 @@ fn apply_pk_choice_oor_and_wrong_variant_noop() {
     let mut plan = pk_add_plan();
     let mut w = pk_warning();
     w.action_index = 99;
-    apply_pk_addition_choice(
-        &mut plan,
-        &w,
-        PrimaryKeyAdditionChoice::ContinueWithoutCleanup,
-    );
+    apply_pk_addition_choice(&mut plan, &w, PrimaryKeyAdditionChoice::Reject);
 
     let mut other = plan_of(vec![MigrationAction::RawSql { sql: "x".into() }]);
-    apply_pk_addition_choice(
-        &mut other,
-        &pk_warning(),
-        PrimaryKeyAdditionChoice::ContinueWithoutCleanup,
-    );
+    apply_pk_addition_choice(&mut other, &pk_warning(), PrimaryKeyAdditionChoice::Reject);
 }
 
 // ── apply_sequence_exhaustion_choice ─────────────────────────────────────

@@ -438,9 +438,10 @@ no special toolchain.
 pub fn cmd_revision_interactive_prompts(/* ... */) -> Result<()> { /* ... */ }
 
 // Per-arm on a proven-unreachable `_ =>` of a `#[non_exhaustive]` enum
-// (currently single-variant; every reachable arm covered by tests). A
+// (every reachable arm covered by tests). A
 // justification comment is mandatory next to the attribute.
 let keep = match strategy {
+    UniqueConstraintStrategy::RejectDuplicates => return Ok(vec![]),
     UniqueConstraintStrategy::DeleteDuplicates { keep } => *keep,
     // `#[non_exhaustive]` future-variant guard; unreachable today.
     #[cfg(not(tarpaulin_include))]

@@ -13,7 +13,7 @@ use crate::schema::{
     reason = "serde `skip_serializing_if` callbacks must have signature `fn(&T) -> bool`"
 )]
 fn is_default_fk_orphan_strategy(s: &ForeignKeyOrphanStrategy) -> bool {
-    matches!(s, ForeignKeyOrphanStrategy::NullifyOrphans)
+    *s == ForeignKeyOrphanStrategy::default()
 }
 
 /// Full foreign key definition used in the normalized table representation.
@@ -37,8 +37,8 @@ pub struct ForeignKeyDef {
     pub on_update: Option<ReferenceAction>,
     /// Pre-cleanup strategy for orphan child rows when the FK is added to
     /// a populated table. See [`ForeignKeyOrphanStrategy`] for semantics;
-    /// the canonical default ([`ForeignKeyOrphanStrategy::NullifyOrphans`])
-    /// is omitted from the JSON wire format.
+    /// the default ([`ForeignKeyOrphanStrategy::RejectOrphans`]) is omitted
+    /// from the JSON wire format.
     ///
     /// **Stripped from `model.schema.json`** by the schema generator but
     /// **preserved in `migration.schema.json`**.
@@ -82,4 +82,32 @@ pub enum ForeignKeySyntax {
     Reference(ReferenceSyntaxDef),
     /// Full object with explicit `ref_table`, `ref_columns`, and optional actions.
     Object(ForeignKeyDef),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Same rule as for `TableConstraint`: changing rows must be written down.
+    #[test]
+    fn only_leaving_the_orphans_alone_is_omitted() {
+        let json = |orphan_strategy| {
+            serde_json::to_string(&ForeignKeyDef {
+                ref_table: "user".into(),
+                ref_columns: vec!["id".into()],
+                on_delete: None,
+                on_update: None,
+                orphan_strategy,
+            })
+            .unwrap()
+        };
+        assert_eq!(
+            json(ForeignKeyOrphanStrategy::RejectOrphans),
+            r#"{"ref_table":"user","ref_columns":["id"],"on_delete":null,"on_update":null}"#
+        );
+        assert_eq!(
+            json(ForeignKeyOrphanStrategy::DeleteOrphans),
+            r#"{"ref_table":"user","ref_columns":["id"],"on_delete":null,"on_update":null,"orphan_strategy":{"kind":"delete_orphans"}}"#
+        );
+    }
 }
