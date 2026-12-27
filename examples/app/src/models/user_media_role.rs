@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
     Debug, Clone, PartialEq, Eq, EnumIter, DeriveActiveEnum, Serialize, Deserialize, vespera::Schema,
 )]
 #[serde(rename_all = "camelCase")]
+#[schema(name = "UserMediaRoleRole")]
 #[sea_orm(
     rs_type = "String",
     db_type = "Enum",

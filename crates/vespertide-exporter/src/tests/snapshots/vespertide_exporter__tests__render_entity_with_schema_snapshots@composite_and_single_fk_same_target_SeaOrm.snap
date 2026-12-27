@@ -19,5 +19,5 @@ pub struct Model {
     pub solo_1: HasOne<super::target::Entity>,
 }
 
-vespera::schema_type!(Schema from Model, name = "SrcSchema");
+vespera::schema_type!(Schema from Model, name = "SrcSchema", omit = ["target"]);
 impl ActiveModelBehavior for ActiveModel {}

@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
     Debug, Clone, PartialEq, Eq, EnumIter, DeriveActiveEnum, Serialize, Deserialize, vespera::Schema,
 )]
 #[serde(rename_all = "camelCase")]
+#[schema(name = "ArticleUserRole")]
 #[sea_orm(rs_type = "String", db_type = "Enum", enum_name = "article_user_role")]
 pub enum Role {
     #[sea_orm(string_value = "lead")]
@@ -37,5 +38,5 @@ pub struct Model {
 
 // Index definitions (SeaORM uses Statement builders externally)
 // (unnamed) on [user_id]
-vespera::schema_type!(Schema from Model, name = "ArticleUserSchema");
+vespera::schema_type!(Schema from Model, name = "ArticleUserSchema", omit = ["article"]);
 impl ActiveModelBehavior for ActiveModel {}

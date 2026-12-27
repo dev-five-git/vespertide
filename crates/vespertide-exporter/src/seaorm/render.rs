@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use vespertide_config::SeaOrmConfig;
 use vespertide_core::{ColumnDef, ColumnType, ComplexColumnType, TableConstraint, TableDef};
 
-use super::enums::render_enum;
+use super::enums::{enum_schema_name, render_enum};
 use super::imports::{sanitize_field_name, to_pascal_case};
 use super::relations::{
     relation_field_defs_with_schema, render_self_ref_link_helpers, render_self_ref_query_helpers,
@@ -55,7 +55,15 @@ pub fn render_entity_with_config_and_paths(
             if let ColumnType::Complex(ComplexColumnType::Enum { name, values }) = &column.r#type {
                 // Avoid duplicate enum definitions if multiple columns use the same enum
                 if !processed_enums.contains(name) {
-                    render_enum(&mut lines, &table.name, name, values, config);
+                    let schema_name = enum_schema_name(table, name, values, schema, config);
+                    render_enum(
+                        &mut lines,
+                        &table.name,
+                        name,
+                        values,
+                        schema_name.as_deref(),
+                        config,
+                    );
                     processed_enums.insert(name.clone());
                 }
             }
@@ -105,9 +113,7 @@ pub fn render_entity_with_config_and_paths(
             &indexed_columns,
         );
     }
-    for field in relation_fields {
-        lines.push(field);
-    }
+    lines.extend(relation_fields.lines);
 
     lines.push("}".into());
 
@@ -118,8 +124,14 @@ pub fn render_entity_with_config_and_paths(
     // Generate vespera::schema_type! macro if enabled
     if config.vespera_schema_type() {
         let pascal_name = to_pascal_case(&table.name);
+        let omit = if relation_fields.composite.is_empty() {
+            String::new()
+        } else {
+            let fields = crate::utils::common::join_quoted(&relation_fields.composite);
+            format!(", omit = [{fields}]")
+        };
         lines.push(format!(
-            "vespera::schema_type!(Schema from Model, name = \"{pascal_name}Schema\");"
+            "vespera::schema_type!(Schema from Model, name = \"{pascal_name}Schema\"{omit});"
         ));
     }
 

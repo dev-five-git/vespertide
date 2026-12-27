@@ -9,6 +9,7 @@ mod helpers;
 mod misc;
 mod module_path;
 mod reverse_relation;
+mod vespera;
 
 #[test]
 fn render_entity_omits_eq_for_float_models() {
