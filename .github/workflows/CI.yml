@@ -231,6 +231,11 @@ jobs:
       release_assets_urls: ${{ steps.changepacks.outputs.release_assets_urls }}
     steps:
       - uses: actions/checkout@v7
+      # `cargo publish` builds each crate, so it needs the Rust that
+      # `rust-version` asks for. The one preinstalled on the runner can be older.
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
       # changepacks/action@main: project-internal action intentionally tracks main.
       # `publish: true` runs `cargo publish` for every Cargo.toml changed in this
       # release wave. `release_assets_urls` output is consumed by the downstream
