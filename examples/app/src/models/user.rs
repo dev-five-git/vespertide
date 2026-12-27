@@ -1,4 +1,16 @@
 use sea_orm::entity::prelude::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(
+    Debug, Clone, PartialEq, Eq, EnumIter, DeriveActiveEnum, Serialize, Deserialize, vespera::Schema,
+)]
+#[serde(rename_all = "camelCase")]
+#[sea_orm(rs_type = "i32", db_type = "Integer")]
+pub enum UserPriority {
+    Low = 100,
+    Medium = 101,
+    High = 200,
+}
 
 #[sea_orm::model]
 #[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
@@ -14,6 +26,8 @@ pub struct Model {
     #[sea_orm(default_value = "now()")]
     pub created_at: DateTimeWithTimeZone,
     pub updated_at: Option<DateTimeWithTimeZone>,
+    #[sea_orm(default_value = 100)]
+    pub priority: UserPriority,
     #[sea_orm(has_many)]
     pub article_users: HasMany<super::article_user::Entity>,
     #[sea_orm(has_many, via = "article_user")]

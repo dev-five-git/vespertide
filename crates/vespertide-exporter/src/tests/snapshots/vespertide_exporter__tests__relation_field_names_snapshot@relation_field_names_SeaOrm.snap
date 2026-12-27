@@ -36,7 +36,7 @@ pub struct Model {
     pub order_regions_1: HasOne<super::order_regions::Entity>,
 }
 
-vespera::schema_type!(Schema from Model, name = "OrderItemsSchema");
+vespera::schema_type!(Schema from Model, name = "OrderItemsSchema", omit = ["order_regions_1"]);
 impl ActiveModelBehavior for ActiveModel {}
 
 

@@ -58,5 +58,5 @@ pub struct Model {
     pub user: HasOne<super::user::Entity>,
 }
 
-vespera::schema_type!(Schema from Model, name = "ArticleUserSchema");
+vespera::schema_type!(Schema from Model, name = "ArticleUserSchema", omit = ["article"]);
 impl ActiveModelBehavior for ActiveModel {}

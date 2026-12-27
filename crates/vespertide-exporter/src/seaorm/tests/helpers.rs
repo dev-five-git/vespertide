@@ -290,7 +290,7 @@ fn test_render_enum_uses_screaming_snake_serde_for_uppercase_values() {
     let config = SeaOrmConfig::default();
     let values = EnumValues::String(vec!["PENDING".into(), "IN_PROGRESS".into()]);
 
-    render_enum(&mut lines, "orders", "order_status", &values, &config);
+    render_enum(&mut lines, "orders", "order_status", &values, None, &config);
 
     let result = lines.join("\n");
     assert!(result.contains("#[serde(rename_all = \"SCREAMING_SNAKE_CASE\")]"));

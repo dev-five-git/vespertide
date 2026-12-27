@@ -1,13 +1,56 @@
 use vespertide_config::SeaOrmConfig;
-use vespertide_core::{EnumValues, NumValue};
+use vespertide_core::{ColumnType, ComplexColumnType, EnumValues, NumValue, TableDef};
 
 use super::imports::{sanitize_type_name, to_pascal_case};
+
+/// The derive that registers an enum as an `OpenAPI` schema.
+const VESPERA_SCHEMA: &str = "vespera::Schema";
+
+/// The `OpenAPI` schema name an enum needs next to its Rust name.
+///
+/// Each table module has its own enums, so two tables may both declare `Role`.
+/// vespera registers them in one namespace and refuses the second. Only such
+/// enums are named after their table: naming every enum would rename schemas
+/// that work today. Integer enums with equal values render the same definition,
+/// which vespera accepts as one schema.
+pub(super) fn enum_schema_name(
+    table: &TableDef,
+    name: &str,
+    values: &EnumValues,
+    schema: &[TableDef],
+    config: &SeaOrmConfig,
+) -> Option<String> {
+    if !config
+        .extra_enum_derives()
+        .iter()
+        .any(|derive| derive == VESPERA_SCHEMA)
+    {
+        return None;
+    }
+    let rust_name = to_pascal_case(name);
+    let clashes = schema
+        .iter()
+        .filter(|other| other.name != table.name)
+        .flat_map(|other| &other.columns)
+        .any(|column| match &column.r#type {
+            ColumnType::Complex(ComplexColumnType::Enum {
+                name: other_name,
+                values: other_values,
+            }) => {
+                to_pascal_case(other_name) == rust_name
+                    && !(matches!(values, EnumValues::Integer(_)) && values == other_values)
+            }
+            _ => false,
+        });
+    clashes.then(|| format!("{}{rust_name}", to_pascal_case(&table.name)))
+}
 
 pub(super) fn render_enum(
     lines: &mut Vec<String>,
     table_name: &str,
     name: &str,
     values: &EnumValues,
+    schema_name: Option<&str>,
     config: &SeaOrmConfig,
 ) {
     let enum_name = to_pascal_case(name);
@@ -37,6 +80,10 @@ pub(super) fn render_enum(
         "#[serde(rename_all = \"{}\")]",
         enum_serde_rename_all(values, config)
     ));
+
+    if let Some(schema_name) = schema_name {
+        lines.push(format!("#[schema(name = \"{schema_name}\")]"));
+    }
 
     match values {
         EnumValues::Integer(_) => {

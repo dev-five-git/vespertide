@@ -52,13 +52,25 @@ pub(in crate::seaorm) use naming::{pluralize, unique_relation_enum_name};
 #[cfg(test)]
 pub(in crate::seaorm) use self_ref::resolve_self_ref_link_module_path;
 
+/// The relation fields of one entity.
+#[derive(Default)]
+pub(in crate::seaorm) struct RelationFields {
+    /// Attribute and field lines, in declaration order.
+    pub(in crate::seaorm) lines: Vec<String>,
+    /// Fields that follow a composite foreign key. vespera's `schema_type!`
+    /// refuses to load them, so the schema has to omit them. Reverse relations
+    /// never land here: it leaves `HasMany` out to begin with, and loads
+    /// `HasOne` through `find_related`, which takes any key.
+    pub(in crate::seaorm) composite: Vec<String>,
+}
+
 pub(in crate::seaorm) fn relation_field_defs_with_schema(
     table: &TableDef,
     schema: &[TableDef],
     module_paths: &HashMap<String, Vec<String>>,
     crate_prefix: &str,
-) -> Vec<String> {
-    let mut out = Vec::new();
+) -> RelationFields {
+    let mut out = RelationFields::default();
     // Relation field names are derived from column and table names, so they can
     // land on a name a column already took. Claiming every column up front makes
     // the relation take the numbered variant instead of redeclaring the field.
@@ -127,16 +139,19 @@ pub(in crate::seaorm) fn relation_field_defs_with_schema(
             format!("    #[sea_orm(belongs_to, from = \"{from}\", to = \"{to}\")]")
         };
 
-        out.push(attr);
+        out.lines.push(attr);
         let entity_path = resolve_relation_entity_module_path(
             &table.name,
             resolved_table,
             module_paths,
             crate_prefix,
         );
-        out.push(format!(
+        out.lines.push(format!(
             "    pub {field_name}: HasOne<{entity_path}::Entity>,"
         ));
+        if columns.len() > 1 {
+            out.composite.push(field_name);
+        }
     }
 
     let reverse_relations = reverse_relation_field_defs(
@@ -148,7 +163,7 @@ pub(in crate::seaorm) fn relation_field_defs_with_schema(
         module_paths,
         crate_prefix,
     );
-    out.extend(reverse_relations);
+    out.lines.extend(reverse_relations);
 
     out
 }

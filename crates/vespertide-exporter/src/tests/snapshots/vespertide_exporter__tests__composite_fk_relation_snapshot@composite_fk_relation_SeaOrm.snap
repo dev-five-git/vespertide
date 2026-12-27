@@ -35,5 +35,5 @@ pub struct Model {
     pub orders: HasOne<super::orders::Entity>,
 }
 
-vespera::schema_type!(Schema from Model, name = "LineItemsSchema");
+vespera::schema_type!(Schema from Model, name = "LineItemsSchema", omit = ["orders"]);
 impl ActiveModelBehavior for ActiveModel {}
