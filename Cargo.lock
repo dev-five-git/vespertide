@@ -1208,6 +1208,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "libyaml-rs"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e126dda6f34391ab7b444f9922055facc83c07a910da3eb16f1e4d9c45dc777"
+
+[[package]]
 name = "link-section"
 version = "0.19.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2185,19 +2191,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "serde_yaml"
-version = "0.9.34+deprecated"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6a8b1a1a2ebf674015cc02edccce75287f1a0130d394307b36743c2f5d504b47"
-dependencies = [
- "indexmap",
- "itoa",
- "ryu",
- "serde",
- "unsafe-libyaml",
-]
-
-[[package]]
 name = "serial_test"
 version = "4.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2744,12 +2737,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
 
 [[package]]
-name = "unsafe-libyaml"
-version = "0.2.11"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "673aac59facbab8a9007c7f6108d11f63b603f7cabff99fabf650fea5c32b861"
-
-[[package]]
 name = "url"
 version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2807,7 +2794,7 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "vespertide"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "sea-orm",
  "tokio",
@@ -2817,7 +2804,7 @@ dependencies = [
 
 [[package]]
 name = "vespertide-cli"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -2833,7 +2820,6 @@ dependencies = [
  "rstest",
  "serde",
  "serde_json",
- "serde_yaml",
  "serial_test",
  "strsim",
  "tempfile",
@@ -2846,11 +2832,12 @@ dependencies = [
  "vespertide-naming",
  "vespertide-planner",
  "vespertide-query",
+ "yaml_serde",
 ]
 
 [[package]]
 name = "vespertide-config"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "clap",
  "schemars",
@@ -2860,7 +2847,7 @@ dependencies = [
 
 [[package]]
 name = "vespertide-core"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "criterion",
  "proptest",
@@ -2875,7 +2862,7 @@ dependencies = [
 
 [[package]]
 name = "vespertide-exporter"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "clap",
  "criterion",
@@ -2905,23 +2892,23 @@ dependencies = [
 
 [[package]]
 name = "vespertide-loader"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "anyhow",
  "rayon",
  "rstest",
  "serde_json",
- "serde_yaml",
  "serial_test",
  "tempfile",
  "vespertide-config",
  "vespertide-core",
  "vespertide-planner",
+ "yaml_serde",
 ]
 
 [[package]]
 name = "vespertide-lsp"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "criterion",
  "dashmap",
@@ -2934,7 +2921,6 @@ dependencies = [
  "rustc-hash 2.1.5",
  "serde",
  "serde_json",
- "serde_yaml",
  "tempfile",
  "tokio",
  "tower",
@@ -2948,11 +2934,12 @@ dependencies = [
  "vespertide-core",
  "vespertide-loader",
  "vespertide-planner",
+ "yaml_serde",
 ]
 
 [[package]]
 name = "vespertide-macro"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -2972,7 +2959,7 @@ dependencies = [
 
 [[package]]
 name = "vespertide-naming"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "criterion",
  "proptest",
@@ -2991,7 +2978,7 @@ dependencies = [
 
 [[package]]
 name = "vespertide-planner"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "criterion",
  "insta",
@@ -3006,7 +2993,7 @@ dependencies = [
 
 [[package]]
 name = "vespertide-query"
-version = "0.4.0"
+version = "0.5.1"
 dependencies = [
  "criterion",
  "insta",
@@ -3282,6 +3269,19 @@ name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
+
+[[package]]
+name = "yaml_serde"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33b729a08a9a6be689bbad3e2bf8015926db54b6622cc89c3a5f7dc174b9e918"
+dependencies = [
+ "indexmap",
+ "itoa",
+ "libyaml-rs",
+ "ryu",
+ "serde",
+]
 
 [[package]]
 name = "yoke"

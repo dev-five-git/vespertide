@@ -49,7 +49,7 @@ fn parse_json_table(text: &str) -> CachedParseResult {
 }
 
 fn parse_yaml_table(text: &str) -> CachedParseResult {
-    match serde_yaml::from_str::<TableDef>(text) {
+    match yaml_serde::from_str::<TableDef>(text) {
         Ok(table) => normalize_table(&table),
         Err(e) => {
             let byte = e.location().map_or(0, |loc| loc.index().min(text.len()));

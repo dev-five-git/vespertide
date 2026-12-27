@@ -224,7 +224,7 @@ async fn load_models_recursive_parses_yaml_branch() {
 
     std_fs::create_dir_all("models").unwrap();
     let table = sample_table("yaml_table");
-    let yaml = serde_yaml::to_string(&table).unwrap();
+    let yaml = yaml_serde::to_string(&table).unwrap();
     std_fs::write("models/yaml_table.yaml", yaml).unwrap();
 
     let models = load_models_recursive(Path::new("models")).await.unwrap();

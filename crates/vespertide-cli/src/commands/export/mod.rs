@@ -558,7 +558,7 @@ async fn walk_models(
             serde_json::from_str(&content)
                 .with_context(|| format!("parse JSON model: {}", path.display()))?
         } else {
-            serde_yaml::from_str(&content)
+            yaml_serde::from_str(&content)
                 .with_context(|| format!("parse YAML model: {}", path.display()))?
         };
         let rel = path.strip_prefix(root).unwrap_or(&path).to_path_buf();
