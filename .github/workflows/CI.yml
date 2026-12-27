@@ -42,6 +42,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
+          toolchain: stable
           components: rustfmt
       - name: Check formatting
         run: cargo fmt --all -- --check
@@ -53,6 +54,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
+          toolchain: stable
           components: clippy
       - name: Lint
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
@@ -65,6 +67,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
       - name: Test
         run: cargo test --workspace --all-features
       # tests/runtime-sqlite is intentionally outside the workspace because
@@ -96,6 +100,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
       - name: Test with Rayon thread count
         run: cargo test --workspace --all-features --exclude vespertide-fuzz
         env:
@@ -112,6 +118,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
       - name: Install build-essential for pg_query (PG C parser)
         run: sudo apt-get update && sudo apt-get install -y build-essential libreadline-dev zlib1g-dev flex bison
       - name: Run SQLite in-memory exec property test
@@ -128,6 +136,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check all
@@ -141,6 +151,8 @@ jobs:
         with:
           fetch-depth: 0
       - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
       # Derive the cargo-semver-checks release-type from the changepack THIS PR
       # introduces, instead of hardcoding it. Rationale: on a feature PR the crate
       # versions are still un-bumped (changepacks bumps them on merge), so deriving
@@ -284,6 +296,7 @@ jobs:
 
       - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
+          toolchain: stable
           target: ${{ matrix.target }}
 
       - name: Install cross (aarch64-unknown-linux-gnu only)
@@ -572,6 +585,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
       - name: Check docs
         run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace
 
@@ -581,6 +596,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
       - name: Regenerate schemas
         run: cargo run -p vespertide-schema-gen -- --out _tmp_schemas
       - name: Check schema drift
@@ -619,6 +636,7 @@ jobs:
 
       - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
+          toolchain: stable
           target: ${{ matrix.target }}
 
       - uses: oven-sh/setup-bun@v2
@@ -682,6 +700,8 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
 
       - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
 
       - name: Install
         working-directory: bridge/node
@@ -730,6 +750,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
       - name: Run exporter snapshots
         run: cargo test -p vespertide-exporter
       - name: Fail on pending snapshots
