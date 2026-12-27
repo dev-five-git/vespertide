@@ -851,8 +851,7 @@ async fn cmd_revision_core_unique_addition_continue_writes() {
     let mut target = base_users();
     target.columns[1].unique = Some(vespertide_core::StrOrBoolOrArray::Bool(true));
     write_project_with_tables(&cfg, vec![base_users()], vec![target]);
-    let unique_addition: UniqueAdditionFn =
-        |_| Ok(Some(UniqueAdditionChoice::ContinueWithoutCleanup));
+    let unique_addition: UniqueAdditionFn = |_| Ok(Some(UniqueAdditionChoice::Reject));
     let remap_enum_values: RemapEnumValuesFn = |_| Ok(true);
     let prompts = RevisionPromptFns {
         unique_addition,

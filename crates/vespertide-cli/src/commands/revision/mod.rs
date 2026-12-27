@@ -372,7 +372,7 @@ where
 
     // F5 — Adding PRIMARY KEY on a baseline-existing table with
     // potential duplicate / NULL violations. Prompt for a per-warning
-    // duplicate strategy (DeleteDuplicates / ContinueWithoutCleanup /
+    // duplicate strategy (Reject / DeleteDuplicates /
     // Cancel); NULL handling is delegated to the F1 fill_with prompt
     // that fires later in the flow. The choice is stamped back onto
     // `TableConstraint::PrimaryKey.strategy`.

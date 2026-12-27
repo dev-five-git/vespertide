@@ -1,26 +1,18 @@
-//! Strategy for pre-existing rows that violate a `CHECK` constraint being
-//! added to an existing table.
+//! What happens to rows that already violate a `CHECK` constraint being added to
+//! an existing table.
 //!
-//! `AddConstraint(Check)` against a populated column would fail at apply
-//! time when at least one row violates the predicate. Vespertide treats
-//! this as a fault the user must resolve explicitly: every revision that
-//! adds a `CHECK` whose expression matches the narrow shape
-//! `<col> <op> <literal>` or `<col> IN (...)` (see
-//! [`crate::schema::TableConstraint::Check`] doc) emits a pre-cleanup SQL
-//! statement ahead of the `ADD CONSTRAINT`, either NULL-ing the offending
-//! column ([`NullifyViolatingColumn`]) or deleting the offending row
-//! ([`DeleteViolatingRows`]).
+//! By default nothing: vespertide leaves the rows alone, the database refuses
+//! the constraint while a row violates it, and the migration fails.
+//! `NullifyViolatingColumn` clears the offending value and
+//! `DeleteViolatingRows` deletes the row; they only run when the migration file
+//! asks for them.
 //!
-//! There is no "skip cleanup" / "fail" option ? letting the database
-//! reject the migration is incompatible with vespertide's safety
-//! promise. Users who *know* their data is clean still get the same
-//! SQL: the pre-cleanup statement is a no-op on a clean table.
+//! On `PostgreSQL` and `SQLite` a refused migration is rolled back as a whole.
+//! `MySQL` commits every DDL statement, so whatever the same migration did
+//! before the refused statement stays applied.
 //!
-//! `#[non_exhaustive]` so additional strategies can be added in a
-//! future minor release without breaking downstream `match`es.
-//!
-//! [`NullifyViolatingColumn`]: CheckViolationStrategy::NullifyViolatingColumn
-//! [`DeleteViolatingRows`]: CheckViolationStrategy::DeleteViolatingRows
+//! `#[non_exhaustive]` so additional strategies can be added in a future minor
+//! release without breaking downstream `match`es.
 
 use serde::{Deserialize, Serialize};
 
@@ -33,13 +25,17 @@ use crate::schema::names::ColumnName;
 /// `vespertide-planner::validate::check_default` and the cleanup SQL is
 /// emitted by `vespertide-query::sql::add_constraint::check`. CHECK
 /// expressions that exceed the narrow shape (function calls, AND/OR
-/// composition, subqueries) are *not* covered by either side ? the
-/// detector skips them and no pre-cleanup is emitted.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+/// composition, subqueries) are skipped by the detector, so the revision
+/// CLI does not ask about them and the default applies.
+#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum CheckViolationStrategy {
+    /// Leave the rows alone and let the migration fail if any of them violates
+    /// the predicate. The default, omitted from the JSON wire format.
+    #[default]
+    RejectViolatingRows,
     /// Set the named column of every violating row to `NULL` ahead of
     /// the `ADD CONSTRAINT`. The row is preserved; only the failing
     /// value is cleared.
@@ -59,36 +55,7 @@ pub enum CheckViolationStrategy {
     /// Delete the violating rows outright ahead of the
     /// `ADD CONSTRAINT`. Use when the violating rows are themselves
     /// invalid (logically dangling records).
-    ///
-    /// This is also the canonical default for the wire format: v0.1.x
-    /// models carry no `strategy` field and so deserialize to
-    /// `DeleteViolatingRows`. The revision CLI re-prompts for an
-    /// explicit choice, and the prompt offers
-    /// `NullifyViolatingColumn { column }` when the narrow-shape
-    /// parser can identify a nullable target column.
     DeleteViolatingRows,
-}
-
-impl Default for CheckViolationStrategy {
-    /// Default strategy is `DeleteViolatingRows`. Unlike F3
-    /// (`NullifyOrphans`), F4 cannot default to the less destructive
-    /// `NullifyViolatingColumn` because that variant requires a
-    /// `column` argument the wire-format default cannot supply
-    /// (CHECK expressions are free-form text and the column name has
-    /// to be parsed out by `vespertide-planner`).
-    ///
-    /// **Wire-format note.** v0.1.x emitted no pre-cleanup at all and
-    /// let the database reject the migration. v0.2 emits
-    /// `DELETE FROM table WHERE NOT (<expr>)` automatically. Existing
-    /// migrations that *already applied* under v0.1.x are unaffected
-    /// (apply happens once); v0.1.x migrations *re-run* against a
-    /// fresh DB will now drop violating rows instead of failing. The
-    /// revision CLI prompts for an explicit choice on every new
-    /// `AddConstraint(Check)`, so production usage rarely hits the
-    /// default - it exists for v0.1.x compatibility only.
-    fn default() -> Self {
-        Self::DeleteViolatingRows
-    }
 }
 
 #[cfg(test)]
@@ -96,11 +63,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_is_delete_violating_rows() {
-        assert_eq!(
-            CheckViolationStrategy::default(),
-            CheckViolationStrategy::DeleteViolatingRows
-        );
+    fn default_leaves_the_rows_alone() {
+        let s = CheckViolationStrategy::default();
+        assert_eq!(s, CheckViolationStrategy::RejectViolatingRows);
+        let j = serde_json::to_string(&s).unwrap();
+        assert_eq!(j, r#"{"kind":"reject_violating_rows"}"#);
+        let back: CheckViolationStrategy = serde_json::from_str(&j).unwrap();
+        assert_eq!(back, s);
     }
 
     #[test]

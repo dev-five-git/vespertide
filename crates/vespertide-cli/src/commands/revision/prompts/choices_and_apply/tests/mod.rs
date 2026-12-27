@@ -194,7 +194,7 @@ fn fk_orphan_warning_h(nullable: bool, constraint_name: Option<&str>) -> FkOrpha
     "Nullify is available",
     " (constraint `fk_post_user`)"
 )]
-#[case::not_null_unnamed(false, None, "only Delete is available", "Adding FOREIGN KEY")]
+#[case::not_null_unnamed(false, None, "Nullify is unavailable", "Adding FOREIGN KEY")]
 fn format_fk_orphan_addition_header_branches(
     #[case] nullable: bool,
     #[case] name: Option<&str>,
@@ -215,6 +215,13 @@ fn format_fk_orphan_addition_header_branches(
     assert!(h.contains("user.(id)"));
 }
 
+#[test]
+fn the_first_answer_says_the_data_stays_and_the_migration_may_fail() {
+    let label = keep_data_label("orphan rows");
+    assert!(label.starts_with("Keep the data as it is"));
+    assert!(label.ends_with("fails if there are orphan rows"));
+}
+
 // ── format_check_addition_header ─────────────────────────────────────
 
 fn check_addition_warning_h(nullable: bool) -> CheckAdditionWarning {
@@ -230,7 +237,7 @@ fn check_addition_warning_h(nullable: bool) -> CheckAdditionWarning {
 
 #[rstest]
 #[case::nullable(true, "Nullify is available")]
-#[case::not_null(false, "only Delete is available")]
+#[case::not_null(false, "Nullify is unavailable")]
 fn format_check_addition_header_branches(#[case] nullable: bool, #[case] expected: &str) {
     let h = strip(&format_check_addition_header(&check_addition_warning_h(
         nullable,

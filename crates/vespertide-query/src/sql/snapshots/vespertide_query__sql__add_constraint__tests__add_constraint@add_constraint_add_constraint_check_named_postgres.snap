@@ -1,7 +1,6 @@
 ---
-source: crates/vespertide-query/src/sql/add_constraint/tests/mod.rs
-expression: "result.iter().map(|q| q.build(backend)).collect::<Vec<String>>().join(\"\\n\")"
+source: crates/vespertide-query/src/sql/add_constraint/mod.rs
+expression: "joined_sql(backend, &result)"
 ---
-DELETE FROM "users" WHERE NOT (age > 0)
 ALTER TABLE "users" ADD CONSTRAINT "chk_age" CHECK (age > 0) NOT VALID
 ALTER TABLE "users" VALIDATE CONSTRAINT "chk_age"

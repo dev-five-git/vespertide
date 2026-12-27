@@ -7,11 +7,8 @@ use super::super::types::{BuiltQuery, DatabaseBackend};
 use crate::error::QueryError;
 
 /// Build SQL for adding a UNIQUE constraint to a table, including the F2
-/// pre-cleanup `DELETE` dictated by `strategy`.
-///
-/// `strategy` is always emitted (no `SkipCleanup` option exists): every
-/// `AddConstraint(Unique)` produces a `DELETE` ahead of the `ADD CONSTRAINT`
-/// so the migration succeeds even when production data has duplicates.
+/// pre-cleanup `DELETE` when `strategy` asks for one. By default the rows are
+/// left alone and the database refuses the constraint if there are duplicates.
 ///
 /// `current_schema` is needed to look up the table's PRIMARY KEY, which picks
 /// the surviving row (see [`super::build_dedupe_delete`]). Tables without a PK, with
@@ -31,10 +28,7 @@ pub(super) fn build_unique<T: AsRef<str>>(
     Ok(queries)
 }
 
-/// Compose the pre-cleanup `DELETE` for `strategy`.
-///
-/// Currently only `DeleteDuplicates` exists; the dispatch is laid out so
-/// future strategies can plug in without touching the call site.
+/// Compose the pre-cleanup `DELETE` for `strategy`, if it has one.
 fn build_pre_cleanup_delete<T: AsRef<str>>(
     backend: DatabaseBackend,
     table: &str,
@@ -45,6 +39,7 @@ fn build_pre_cleanup_delete<T: AsRef<str>>(
     // `UniqueConstraintStrategy` is `#[non_exhaustive]`; match (not `let`)
     // so future variants get a compiler warning to be handled.
     let keep = match strategy {
+        UniqueConstraintStrategy::RejectDuplicates => return Ok(vec![]),
         UniqueConstraintStrategy::DeleteDuplicates { keep } => *keep,
         // `#[non_exhaustive]` future-variant guard; unreachable today.
         #[cfg(not(tarpaulin_include))]

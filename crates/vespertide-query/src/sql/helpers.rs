@@ -755,7 +755,7 @@ pub(crate) fn recreate_indexes_after_rebuild(
         };
     for constraint in constraints {
         // Skip constraints that will be created by future AddConstraint actions
-        if pending_constraints.contains(constraint) {
+        if pending_constraints.iter().any(|c| c.same_as(constraint)) {
             continue;
         }
         match constraint {

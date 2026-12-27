@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
 
 use crate::schema::{
@@ -6,49 +8,13 @@ use crate::schema::{
     fk_orphan_strategy::ForeignKeyOrphanStrategy,
     names::{ColumnName, TableName},
     pk_addition_strategy::PrimaryKeyAdditionStrategy,
-    unique_strategy::{KeepPolicy, UniqueConstraintStrategy},
+    unique_strategy::UniqueConstraintStrategy,
 };
 
-/// `serde(skip_serializing_if)` helper ? true when `strategy` is the
-/// canonical default (`DeleteDuplicates { keep: First }`). Lets the
-/// common case omit the field from the JSON wire format.
-fn is_default_unique_strategy(s: &UniqueConstraintStrategy) -> bool {
-    matches!(
-        s,
-        UniqueConstraintStrategy::DeleteDuplicates {
-            keep: KeepPolicy::First
-        }
-    )
-}
-
-/// `serde(skip_serializing_if)` helper ? true when `orphan_strategy` is
-/// the canonical default (`NullifyOrphans`). Lets the common case omit
-/// the field from the JSON wire format.
-#[expect(
-    clippy::trivially_copy_pass_by_ref,
-    reason = "serde `skip_serializing_if` callbacks must have signature `fn(&T) -> bool`"
-)]
-fn is_default_fk_orphan_strategy(s: &ForeignKeyOrphanStrategy) -> bool {
-    matches!(s, ForeignKeyOrphanStrategy::NullifyOrphans)
-}
-
-/// `serde(skip_serializing_if)` helper ? true when CHECK `strategy` is the
-/// canonical default (`DeleteViolatingRows`). Lets the common case
-/// omit the field from the JSON wire format.
-fn is_default_check_violation_strategy(s: &CheckViolationStrategy) -> bool {
-    matches!(s, CheckViolationStrategy::DeleteViolatingRows)
-}
-
-/// `serde(skip_serializing_if)` helper ? true when PK `strategy` is
-/// the canonical default (`DeleteDuplicates { keep: First }`). Lets
-/// the common case omit the field from the JSON wire format.
-fn is_default_pk_addition_strategy(s: &PrimaryKeyAdditionStrategy) -> bool {
-    matches!(
-        s,
-        PrimaryKeyAdditionStrategy::DeleteDuplicates {
-            keep: KeepPolicy::First
-        }
-    )
+/// `serde(skip_serializing_if)` helper: the common case, leaving existing rows
+/// alone, is omitted from the JSON wire format.
+fn is_default<T: Default + PartialEq>(strategy: &T) -> bool {
+    *strategy == T::default()
 }
 
 /// A table-level constraint produced by [`TableDef::normalize`].
@@ -70,8 +36,8 @@ pub enum TableConstraint {
     ///
     /// `strategy` controls how pre-existing duplicate rows in the
     /// chosen column set are handled when this constraint is added to
-    /// an already-populated table. The canonical default is
-    /// [`PrimaryKeyAdditionStrategy::DeleteDuplicates { keep: KeepPolicy::First }`]
+    /// an already-populated table. The default is
+    /// [`PrimaryKeyAdditionStrategy::RejectDuplicates`]
     /// (omitted from the JSON wire format). NULL violations on PK
     /// columns are handled separately by the F1 `fill_with` mechanism;
     /// the revision CLI prompts for fill values on every nullable PK
@@ -83,18 +49,16 @@ pub enum TableConstraint {
         #[serde(default)]
         auto_increment: bool,
         columns: Vec<ColumnName>,
-        #[serde(default, skip_serializing_if = "is_default_pk_addition_strategy")]
+        #[serde(default, skip_serializing_if = "is_default")]
         strategy: PrimaryKeyAdditionStrategy,
     },
     /// Unique constraint ensuring no two rows share the same value(s) in the listed columns.
     ///
     /// `strategy` controls how pre-existing duplicate rows are handled when
-    /// this constraint is added to an already-populated table. The
-    /// canonical default is [`UniqueConstraintStrategy::DeleteDuplicates { keep: KeepPolicy::First }`],
-    /// which matches v0.1.x behaviour and is omitted from the JSON wire
-    /// format. Other strategies (e.g. `DeleteDuplicates`) emit a pre-cleanup
-    /// step ahead of `ADD CONSTRAINT` so the migration succeeds even when
-    /// production data has duplicates.
+    /// this constraint is added to an already-populated table. The default
+    /// is [`UniqueConstraintStrategy::RejectDuplicates`] (omitted from the
+    /// JSON wire format): the rows are left alone and the migration fails.
+    /// `DeleteDuplicates` emits a pre-cleanup step ahead of `ADD CONSTRAINT`.
     ///
     /// `strategy` is **stripped from `model.schema.json`** by the
     /// schema generator (`vespertide-schema-gen`), but **preserved in
@@ -104,18 +68,16 @@ pub enum TableConstraint {
         #[serde(skip_serializing_if = "Option::is_none")]
         name: Option<String>,
         columns: Vec<ColumnName>,
-        #[serde(default, skip_serializing_if = "is_default_unique_strategy")]
+        #[serde(default, skip_serializing_if = "is_default")]
         strategy: UniqueConstraintStrategy,
     },
     /// Foreign key constraint linking columns in this table to columns in another table.
     ///
     /// `orphan_strategy` controls how pre-existing orphan rows are
     /// handled when this constraint is added to an already-populated
-    /// table. The canonical default is
-    /// [`ForeignKeyOrphanStrategy::NullifyOrphans`] (omitted from the
-    /// JSON wire format). The revision CLI re-prompts the user for an
-    /// explicit choice; the default exists only so v0.1.x model files
-    /// continue to deserialize.
+    /// table. The default is [`ForeignKeyOrphanStrategy::RejectOrphans`]
+    /// (omitted from the JSON wire format): the rows are left alone and the
+    /// migration fails.
     ///
     /// `orphan_strategy` is **stripped from `model.schema.json`** by
     /// the schema generator but **preserved in `migration.schema.json`**.
@@ -127,29 +89,24 @@ pub enum TableConstraint {
         ref_columns: Vec<ColumnName>,
         on_delete: Option<ReferenceAction>,
         on_update: Option<ReferenceAction>,
-        #[serde(default, skip_serializing_if = "is_default_fk_orphan_strategy")]
+        #[serde(default, skip_serializing_if = "is_default")]
         orphan_strategy: ForeignKeyOrphanStrategy,
     },
     /// Arbitrary SQL CHECK expression enforced by the database on every write.
     ///
     /// `strategy` controls how pre-existing violating rows are handled when
-    /// this constraint is added to an already-populated table. The
-    /// canonical default is [`CheckViolationStrategy::NullifyViolatingColumn`]
-    /// (omitted from the JSON wire format). The revision CLI re-prompts
-    /// the user for an explicit choice; the default exists only so v0.1.x
-    /// model files continue to deserialize.
-    ///
-    /// Cleanup SQL is emitted only when the expression matches a narrow
-    /// recognisable shape (`<col> <op> <literal>` or `<col> IN (...)`);
-    /// more complex expressions skip pre-cleanup and rely on the database
-    /// to validate at apply time.
+    /// this constraint is added to an already-populated table. The default
+    /// is [`CheckViolationStrategy::RejectViolatingRows`] (omitted from the
+    /// JSON wire format): the rows are left alone and the migration fails.
+    /// The revision CLI offers the others only when the expression matches a
+    /// narrow recognisable shape (`<col> <op> <literal>` or `<col> IN (...)`).
     ///
     /// `strategy` is **stripped from `model.schema.json`** but
     /// **preserved in `migration.schema.json`**.
     Check {
         name: String,
         expr: String,
-        #[serde(default, skip_serializing_if = "is_default_check_violation_strategy")]
+        #[serde(default, skip_serializing_if = "is_default")]
         strategy: CheckViolationStrategy,
     },
     /// Non-unique index to speed up queries on the listed columns.
@@ -209,6 +166,69 @@ impl TableConstraint {
         }
     }
 
+    /// Whether the database would hold the same constraint for both.
+    ///
+    /// The strategy only says what happens to existing rows while the
+    /// constraint is being added, and the database keeps no trace of it, so it
+    /// is ignored here. Use this instead of `==` to look a constraint up.
+    #[must_use]
+    pub fn same_as(&self, other: &Self) -> bool {
+        self.without_strategy() == other.without_strategy()
+    }
+
+    /// This constraint with its strategy reset to the default. See
+    /// [`same_as`](Self::same_as).
+    #[must_use]
+    pub fn without_strategy(&self) -> Cow<'_, Self> {
+        match self {
+            Self::PrimaryKey {
+                auto_increment,
+                columns,
+                strategy,
+            } if !is_default(strategy) => Cow::Owned(Self::PrimaryKey {
+                auto_increment: *auto_increment,
+                columns: columns.clone(),
+                strategy: PrimaryKeyAdditionStrategy::default(),
+            }),
+            Self::Unique {
+                name,
+                columns,
+                strategy,
+            } if !is_default(strategy) => Cow::Owned(Self::Unique {
+                name: name.clone(),
+                columns: columns.clone(),
+                strategy: UniqueConstraintStrategy::default(),
+            }),
+            Self::ForeignKey {
+                name,
+                columns,
+                ref_table,
+                ref_columns,
+                on_delete,
+                on_update,
+                orphan_strategy,
+            } if !is_default(orphan_strategy) => Cow::Owned(Self::ForeignKey {
+                name: name.clone(),
+                columns: columns.clone(),
+                ref_table: ref_table.clone(),
+                ref_columns: ref_columns.clone(),
+                on_delete: on_delete.clone(),
+                on_update: on_update.clone(),
+                orphan_strategy: ForeignKeyOrphanStrategy::default(),
+            }),
+            Self::Check {
+                name,
+                expr,
+                strategy,
+            } if !is_default(strategy) => Cow::Owned(Self::Check {
+                name: name.clone(),
+                expr: expr.clone(),
+                strategy: CheckViolationStrategy::default(),
+            }),
+            _ => Cow::Borrowed(self),
+        }
+    }
+
     /// Apply a prefix to referenced table names in this constraint.
     /// Only affects `ForeignKey` constraints (which reference other tables).
     pub fn with_prefix(self, prefix: &str) -> Self {
@@ -242,6 +262,69 @@ impl TableConstraint {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::schema::KeepPolicy;
+    use rstest::rstest;
+
+    /// Deleting rows must be written down: a file that says nothing keeps them.
+    #[test]
+    fn only_leaving_the_rows_alone_is_omitted() {
+        let unique = |strategy| TableConstraint::Unique {
+            name: None,
+            columns: vec!["phone".into()],
+            strategy,
+        };
+        let silent = r#"{"type":"unique","columns":["phone"]}"#;
+        let keep = UniqueConstraintStrategy::RejectDuplicates;
+        assert_eq!(
+            serde_json::to_string(&unique(keep.clone())).unwrap(),
+            silent
+        );
+        assert_eq!(
+            serde_json::from_str::<TableConstraint>(silent).unwrap(),
+            unique(keep)
+        );
+
+        let delete = UniqueConstraintStrategy::DeleteDuplicates {
+            keep: KeepPolicy::First,
+        };
+        assert_eq!(
+            serde_json::to_string(&unique(delete)).unwrap(),
+            r#"{"type":"unique","columns":["phone"],"strategy":{"kind":"delete_duplicates","keep":"first"}}"#
+        );
+    }
+
+    #[rstest]
+    #[case::primary_key(
+        r#"{"type":"primary_key","columns":["a"]}"#,
+        r#"{"type":"primary_key","columns":["a"],"strategy":{"kind":"delete_duplicates","keep":"last"}}"#,
+        r#"{"type":"primary_key","columns":["b"]}"#
+    )]
+    #[case::unique(
+        r#"{"type":"unique","columns":["a"]}"#,
+        r#"{"type":"unique","columns":["a"],"strategy":{"kind":"delete_duplicates","keep":"last"}}"#,
+        r#"{"type":"unique","columns":["b"]}"#
+    )]
+    #[case::foreign_key(
+        r#"{"type":"foreign_key","columns":["a"],"ref_table":"t","ref_columns":["id"]}"#,
+        r#"{"type":"foreign_key","columns":["a"],"ref_table":"t","ref_columns":["id"],"orphan_strategy":{"kind":"delete_orphans"}}"#,
+        r#"{"type":"foreign_key","columns":["a"],"ref_table":"t","ref_columns":["id"],"on_delete":"cascade"}"#
+    )]
+    #[case::check(
+        r#"{"type":"check","name":"c","expr":"a > 0"}"#,
+        r#"{"type":"check","name":"c","expr":"a > 0","strategy":{"kind":"delete_violating_rows"}}"#,
+        r#"{"type":"check","name":"c","expr":"a > 1"}"#
+    )]
+    fn same_as_ignores_only_the_strategy(
+        #[case] plain: &str,
+        #[case] with_strategy: &str,
+        #[case] different: &str,
+    ) {
+        let [plain, with_strategy, different] = [plain, with_strategy, different]
+            .map(|json| serde_json::from_str::<TableConstraint>(json).unwrap());
+        assert_ne!(plain, with_strategy);
+        assert!(plain.same_as(&with_strategy));
+        assert!(!with_strategy.same_as(&different));
+    }
 
     #[test]
     fn test_columns_primary_key() {

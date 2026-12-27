@@ -13,7 +13,7 @@ use crate::schema::{
     reason = "serde `skip_serializing_if` callbacks must have signature `fn(&T) -> bool`"
 )]
 fn is_default_fk_orphan_strategy(s: &ForeignKeyOrphanStrategy) -> bool {
-    matches!(s, ForeignKeyOrphanStrategy::NullifyOrphans)
+    *s == ForeignKeyOrphanStrategy::default()
 }
 
 /// Full foreign key definition used in the normalized table representation.
@@ -37,8 +37,8 @@ pub struct ForeignKeyDef {
     pub on_update: Option<ReferenceAction>,
     /// Pre-cleanup strategy for orphan child rows when the FK is added to
     /// a populated table. See [`ForeignKeyOrphanStrategy`] for semantics;
-    /// the canonical default ([`ForeignKeyOrphanStrategy::NullifyOrphans`])
-    /// is omitted from the JSON wire format.
+    /// the default ([`ForeignKeyOrphanStrategy::RejectOrphans`]) is omitted
+    /// from the JSON wire format.
     ///
     /// **Stripped from `model.schema.json`** by the schema generator but
     /// **preserved in `migration.schema.json`**.

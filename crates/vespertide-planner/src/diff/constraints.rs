@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use vespertide_core::{MigrationAction, TableConstraint, TableDef};
@@ -55,6 +56,15 @@ fn constraint_identity_key(constraint: &TableConstraint) -> ConstraintIdentityKe
     }
 }
 
+/// Constraints as the database has them. The strategy a migration used to add
+/// one is not part of the schema, so it must not count as a difference.
+type Exact<'a> = BTreeSet<Cow<'a, TableConstraint>>;
+
+fn exact(table: &TableDef) -> Exact<'_> {
+    let constraints = table.constraints.iter();
+    constraints.map(TableConstraint::without_strategy).collect()
+}
+
 pub(super) fn diff_constraints(
     actions: &mut Vec<MigrationAction>,
     table_name: &str,
@@ -69,8 +79,8 @@ pub(super) fn diff_constraints(
     // removed/added passes so every "does the other table contain this exact
     // constraint?" test is an O(log n) `BTreeSet::contains` rather than a linear
     // `Vec::contains` scan (quadratic on wide tables).
-    let exact_from: BTreeSet<&TableConstraint> = from_tbl.constraints.iter().collect();
-    let exact_to: BTreeSet<&TableConstraint> = to_tbl.constraints.iter().collect();
+    let exact_from = exact(from_tbl);
+    let exact_to = exact(to_tbl);
 
     diff_replaced_constraints(
         actions,
@@ -103,15 +113,15 @@ fn diff_replaced_constraints(
     table_name: &str,
     from_tbl: &TableDef,
     to_tbl: &TableDef,
-    exact_from: &BTreeSet<&TableConstraint>,
-    exact_to: &BTreeSet<&TableConstraint>,
+    exact_from: &Exact<'_>,
+    exact_to: &Exact<'_>,
     replaced: (&mut Vec<usize>, &mut Vec<usize>),
 ) {
     let (replaced_from, replaced_to) = replaced;
     let mut to_index: BTreeMap<ConstraintIdentityKey<'_>, Vec<usize>> = BTreeMap::new();
 
     for (ti, to_constraint) in to_tbl.constraints.iter().enumerate() {
-        if !exact_from.contains(to_constraint) {
+        if !exact_from.contains(&to_constraint.without_strategy()) {
             to_index
                 .entry(constraint_identity_key(to_constraint))
                 .or_default()
@@ -122,7 +132,7 @@ fn diff_replaced_constraints(
     let mut used_to: BTreeSet<usize> = BTreeSet::new();
 
     for (fi, from_constraint) in from_tbl.constraints.iter().enumerate() {
-        if exact_to.contains(from_constraint) {
+        if exact_to.contains(&from_constraint.without_strategy()) {
             continue;
         }
         let key = constraint_identity_key(from_constraint);
@@ -146,12 +156,12 @@ fn diff_removed_constraints(
     actions: &mut Vec<MigrationAction>,
     table_name: &str,
     from_tbl: &TableDef,
-    exact_to: &BTreeSet<&TableConstraint>,
+    exact_to: &Exact<'_>,
     deleted_columns: &BTreeSet<&str>,
     replaced_from: &BTreeSet<usize>,
 ) {
     for (fi, from_constraint) in from_tbl.constraints.iter().enumerate() {
-        if exact_to.contains(from_constraint) || replaced_from.contains(&fi) {
+        if exact_to.contains(&from_constraint.without_strategy()) || replaced_from.contains(&fi) {
             continue;
         }
         let constraint_columns = from_constraint.columns();
@@ -173,11 +183,11 @@ fn diff_added_constraints(
     actions: &mut Vec<MigrationAction>,
     table_name: &str,
     to_tbl: &TableDef,
-    exact_from: &BTreeSet<&TableConstraint>,
+    exact_from: &Exact<'_>,
     replaced_to: &BTreeSet<usize>,
 ) {
     for (ti, to_constraint) in to_tbl.constraints.iter().enumerate() {
-        if exact_from.contains(to_constraint) || replaced_to.contains(&ti) {
+        if exact_from.contains(&to_constraint.without_strategy()) || replaced_to.contains(&ti) {
             continue;
         }
         actions.push(MigrationAction::AddConstraint {

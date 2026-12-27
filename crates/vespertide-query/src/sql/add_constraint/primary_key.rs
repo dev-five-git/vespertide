@@ -9,6 +9,7 @@ use super::{QueryError, TableDef, rebuild_sqlite_table_with_added_constraint};
 ///
 /// Cleanup SQL is uniform across PG/MySQL/SQLite:
 ///
+/// - **`RejectDuplicates`** (default): none. The database refuses the key.
 /// - **`DeleteDuplicates { keep }`**: one row per `<new_pk>` value, the first or
 ///   last by `<old_pk>` (see [`super::build_dedupe_delete`]).
 ///
@@ -63,6 +64,7 @@ fn build_pk_pre_cleanup<T: AsRef<str>>(
     current_schema: &[TableDef],
 ) -> Vec<BuiltQuery> {
     let keep = match strategy {
+        PrimaryKeyAdditionStrategy::RejectDuplicates => return vec![],
         PrimaryKeyAdditionStrategy::DeleteDuplicates { keep } => *keep,
         #[cfg(not(tarpaulin_include))]
         _ => return vec![], // `#[non_exhaustive]` future-variant guard; unreachable today.

@@ -87,7 +87,7 @@ pub fn build_replace_constraint(
                     .map(|t| {
                         if t.name == table {
                             let mut modified = t.clone();
-                            modified.constraints.retain(|c| c != from);
+                            modified.constraints.retain(|c| !c.same_as(from));
                             modified.constraints.push(to.clone());
                             modified
                         } else {
@@ -194,7 +194,7 @@ fn build_sqlite_constraint_replace(
     let new_constraints: Vec<TableConstraint> = table_def
         .constraints
         .iter()
-        .map(|c| if c == from { to.clone() } else { c.clone() })
+        .map(|c| if c.same_as(from) { to } else { c }.clone())
         .collect();
 
     Ok(build_sqlite_table_rebuild(
