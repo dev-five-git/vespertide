@@ -2,6 +2,7 @@
 name = "vespertide-loader"
 version = "0.5.1"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 documentation.workspace = true
@@ -17,7 +18,7 @@ vespertide-config = { workspace = true }
 vespertide-planner = { workspace = true }
 anyhow = "1"
 serde_json = "1.0"
-serde_yaml = "0.9"
+yaml_serde = "0.10"
 
 [dev-dependencies]
 tempfile = "3"

@@ -203,6 +203,29 @@ fn unique_removes_duplicates_but_never_nulls(#[case] keep: KeepPolicy, #[case] l
     assert_eq!(left_after(&schema, rows, "account", unique), left);
 }
 
+/// NULL passes a CHECK, so only the rows that really break it are touched.
+#[rstest]
+#[case::nullify(
+    CheckViolationStrategy::NullifyViolatingColumn { column: "qty".into() },
+    "1:NULL 2:NULL 3:7"
+)]
+#[case::delete(CheckViolationStrategy::DeleteViolatingRows, "2:NULL 3:7")]
+fn check_only_touches_the_rows_that_break_it(
+    #[case] strategy: CheckViolationStrategy,
+    #[case] left: &str,
+) {
+    let check = TableConstraint::Check {
+        name: "positive".into(),
+        expr: "qty > 0".into(),
+        strategy,
+    };
+    let rows = "INSERT INTO item VALUES (1, -5), (2, NULL), (3, 7)";
+
+    let schema = [table("item", &["qty"])];
+
+    assert_eq!(left_after(&schema, rows, "item", check), left);
+}
+
 /// One NULL is enough to make a composite key distinct.
 #[test]
 fn composite_unique_ignores_rows_with_any_null() {

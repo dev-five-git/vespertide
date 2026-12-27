@@ -324,6 +324,10 @@ mod tests {
         assert_ne!(plain, with_strategy);
         assert!(plain.same_as(&with_strategy));
         assert!(!with_strategy.same_as(&different));
+
+        // The planner asks this of every constraint, so it copies only when it has to.
+        assert!(matches!(plain.without_strategy(), Cow::Borrowed(_)));
+        assert!(matches!(with_strategy.without_strategy(), Cow::Owned(_)));
     }
 
     #[test]

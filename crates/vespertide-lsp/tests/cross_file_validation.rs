@@ -12,7 +12,7 @@ fn build_yaml_workspace_entry(
     pool: &ParserPool,
 ) -> WorkspaceTable {
     let tree = pool.parse(src, DocumentFormat::Yaml).unwrap();
-    let table = serde_yaml::from_str::<vespertide_core::TableDef>(src)
+    let table = yaml_serde::from_str::<vespertide_core::TableDef>(src)
         .unwrap()
         .normalize()
         .unwrap();
@@ -190,7 +190,7 @@ fn yaml_cross_file_fk_missing_target_table_highlights_ref_table() {
     let pool = ParserPool::new();
     let post_src = "name: post\ncolumns:\n  - name: id\n    type: integer\n    nullable: false\n    primary_key: true\n  - name: author_id\n    type: integer\n    nullable: false\n    foreign_key:\n      ref_table: nonexistent\n      ref_columns: [id]\n";
     let post_tree = pool.parse(post_src, DocumentFormat::Yaml).unwrap();
-    let post_table = serde_yaml::from_str::<vespertide_core::TableDef>(post_src)
+    let post_table = yaml_serde::from_str::<vespertide_core::TableDef>(post_src)
         .unwrap()
         .normalize()
         .unwrap();
@@ -430,7 +430,7 @@ fn yaml_cross_file_fk_resolves_against_open_workspace() {
     let post_tree = pool.parse(post_src, DocumentFormat::Yaml).unwrap();
     let post = WorkspaceTable {
         uri: uri("post.yaml"),
-        table: serde_yaml::from_str::<vespertide_core::TableDef>(post_src)
+        table: yaml_serde::from_str::<vespertide_core::TableDef>(post_src)
             .unwrap()
             .normalize()
             .unwrap(),

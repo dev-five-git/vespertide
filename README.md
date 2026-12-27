@@ -59,7 +59,7 @@ npm install -g vespertide
 # or try it without installing
 npx vespertide init
 
-# crates.io
+# crates.io (needs the latest stable Rust)
 cargo install vespertide-cli
 ```
 

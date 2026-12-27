@@ -1,8 +1,11 @@
 # Centralized Rust toolchain definition.
-# `actions-rust-lang/setup-rust-toolchain@v1` reads this automatically.
+# The workflows ask for `toolchain: stable` themselves: with only this file, the
+# action keeps the stable Rust preinstalled on the runner, which can be a release
+# behind.
 #
-# Policy: vespertide always tracks the latest stable Rust. No MSRV is
-# pinned in `Cargo.toml`; users on older toolchains must upgrade.
+# Policy: vespertide always tracks the latest stable Rust and asks for it with
+# `rust-version` in `Cargo.toml`; users on older toolchains must upgrade. Raise
+# it there whenever a new stable Rust is out.
 [toolchain]
 channel = "stable"
 components = ["rustfmt", "clippy"]
