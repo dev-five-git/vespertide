@@ -2,6 +2,7 @@
 name = "vespertide-config"
 version = "0.5.1"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 documentation.workspace = true
