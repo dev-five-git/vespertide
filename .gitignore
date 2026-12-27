@@ -154,6 +154,8 @@ node_modules
 # never have to chase secondary Cargo.lock files.
 examples/app/target/
 examples/app/Cargo.lock
+tests/export-seaorm/target/
+tests/export-seaorm/Cargo.lock
 tests/runtime-sqlite/target/
 tests/runtime-sqlite/Cargo.lock
 # tools/* — dev-only out-of-workspace crates (lsp-profile and any future siblings)

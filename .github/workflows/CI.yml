@@ -73,14 +73,19 @@ jobs:
       # sea-orm runtime integration tests still gate every PR.
       - name: Test (runtime-sqlite excluded crate)
         run: cargo test --manifest-path tests/runtime-sqlite/Cargo.toml
-      # The only place exported SeaORM code meets sea-orm and vespera. A fresh
-      # export has to compile against the current vespera, not just match a
-      # snapshot (#223).
+      # Exported SeaORM code has to compile against the current sea-orm and
+      # vespera and follow the right foreign keys, not just match a snapshot
+      # (#223, #231, #232).
       - name: Export and check the example app
         working-directory: examples/app
         run: |
           cargo run --manifest-path ../../Cargo.toml -p vespertide-cli -- export --orm seaorm
           cargo check
+      - name: Export and test (export-seaorm excluded crate)
+        working-directory: tests/export-seaorm
+        run: |
+          cargo run --manifest-path ../../Cargo.toml -p vespertide-cli -- export --orm seaorm
+          cargo test
 
   test-parallelism:
     name: Parallelism (RAYON_NUM_THREADS=${{ matrix.threads }})

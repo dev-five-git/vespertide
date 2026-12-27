@@ -1,0 +1,19 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "type",
+  "columns": [
+    {
+      "name": "id",
+      "type": "integer",
+      "nullable": false
+    }
+  ],
+  "constraints": [
+    {
+      "type": "primary_key",
+      "columns": [
+        "id"
+      ]
+    }
+  ]
+}

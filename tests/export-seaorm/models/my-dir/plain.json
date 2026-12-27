@@ -1,0 +1,34 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "plain",
+  "columns": [
+    {
+      "name": "id",
+      "type": "integer",
+      "nullable": false
+    },
+    {
+      "name": "loop_id",
+      "type": "integer",
+      "nullable": false
+    }
+  ],
+  "constraints": [
+    {
+      "type": "primary_key",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "type": "foreign_key",
+      "columns": [
+        "loop_id"
+      ],
+      "ref_table": "loop",
+      "ref_columns": [
+        "id"
+      ]
+    }
+  ]
+}

@@ -31,7 +31,7 @@ mod naming;
 mod reverse;
 mod self_ref;
 
-use fk_resolve::resolve_table_fks_pure;
+use fk_resolve::{ForwardRelationResolution, resolve_table_fks_pure};
 use naming::fk_attr_value;
 use reverse::{collect_reverse_relation_targets, reverse_relation_field_defs};
 
@@ -64,6 +64,71 @@ pub(in crate::seaorm) struct RelationFields {
     pub(in crate::seaorm) composite: Vec<String>,
 }
 
+/// How many relations of `table`, in either direction, end at each entity.
+fn count_target_entities(
+    table: &TableDef,
+    forward_relations: &[ForwardRelationResolution<'_>],
+    schema: &[TableDef],
+) -> BTreeMap<String, usize> {
+    let mut entity_count = BTreeMap::new();
+    for target in forward_relations
+        .iter()
+        .map(|relation| relation.resolved_table.to_string())
+        .chain(collect_reverse_relation_targets(table, schema))
+    {
+        *entity_count.entry(target).or_insert(0) += 1;
+    }
+    entity_count
+}
+
+/// The `relation_enum` of each foreign key of `table`, in declaration order;
+/// `None` where the default name is not ambiguous.
+///
+/// The other side of a relation points at these names (`via_rel`,
+/// `Relation::X`), so this is the only place that makes them up.
+fn name_forward_relations(
+    table: &TableDef,
+    forward_relations: &[ForwardRelationResolution<'_>],
+    entity_count: &BTreeMap<String, usize>,
+) -> Vec<Option<String>> {
+    let mut used: HashSet<String> = HashSet::new();
+    forward_relations
+        .iter()
+        .map(|relation| {
+            // Counts both directions, so two keys to one table are in it too.
+            if entity_count.get(relation.resolved_table).copied() < Some(2) {
+                return None;
+            }
+            let base = generate_relation_enum_name(relation.columns);
+            let mut name = base.clone();
+            let mut index = 1;
+            while !used.insert(name.clone()) {
+                let suffix = sanitize_type_name(&to_pascal_case(&table.name));
+                name = if index == 1 {
+                    format!("{base}{suffix}")
+                } else {
+                    format!("{base}{suffix}{index}")
+                };
+                index += 1;
+            }
+            Some(name)
+        })
+        .collect()
+}
+
+/// The names the foreign keys of `table` go by in its own entity.
+pub(super) fn foreign_key_relation_names(table: &TableDef, schema: &[TableDef]) -> Vec<String> {
+    let forward_relations = resolve_table_fks_pure(table, schema);
+    let entity_count = count_target_entities(table, &forward_relations, schema);
+    name_forward_relations(table, &forward_relations, &entity_count)
+        .into_iter()
+        .zip(&forward_relations)
+        .map(|(name, relation)| {
+            name.unwrap_or_else(|| generate_relation_enum_name(relation.columns))
+        })
+        .collect()
+}
+
 pub(in crate::seaorm) fn relation_field_defs_with_schema(
     table: &TableDef,
     schema: &[TableDef],
@@ -80,33 +145,15 @@ pub(in crate::seaorm) fn relation_field_defs_with_schema(
         .map(|column| sanitize_field_name(&column.name))
         .collect();
     let forward_relations = resolve_table_fks_pure(table, schema);
-    let mut all_target_entities: Vec<String> = forward_relations
-        .iter()
-        .map(|relation| relation.resolved_table.to_string())
-        .collect();
-    let reverse_targets = collect_reverse_relation_targets(table, schema);
-    all_target_entities.extend(reverse_targets);
-    let mut entity_count: BTreeMap<&str, usize> = BTreeMap::new();
-    for entity in &all_target_entities {
-        *entity_count.entry(entity.as_str()).or_insert(0) += 1;
-    }
-    let mut fk_by_table: BTreeMap<&str, usize> = BTreeMap::new();
-    for relation in &forward_relations {
-        *fk_by_table.entry(relation.resolved_table).or_insert(0) += 1;
-    }
-    let mut used_relation_enums: HashSet<String> = HashSet::new();
-    for relation in &forward_relations {
+    let entity_count = count_target_entities(table, &forward_relations, schema);
+    let relation_enums = name_forward_relations(table, &forward_relations, &entity_count);
+    for (relation, relation_enum) in forward_relations.iter().zip(&relation_enums) {
         let columns = relation.columns;
         let resolved_table = relation.resolved_table;
         let resolved_columns = &relation.resolved_columns;
 
         let from = fk_attr_value(columns);
         let to = fk_attr_value(resolved_columns);
-
-        let fks_to_this_table = fk_by_table.get(resolved_table).copied().unwrap_or(0);
-
-        let entity_appears_multiple_times =
-            entity_count.get(resolved_table).is_some_and(|c| *c > 1);
 
         // Inference works on the database names, so it gets the referenced
         // column rather than the escaped field name `to` carries.
@@ -119,19 +166,7 @@ pub(in crate::seaorm) fn relation_field_defs_with_schema(
 
         let field_name = unique_name(&field_base, &mut used);
 
-        let needs_relation_enum = fks_to_this_table > 1 || entity_appears_multiple_times;
-
-        let attr = if needs_relation_enum {
-            let base_relation_enum = generate_relation_enum_name(columns);
-            let relation_enum_name = if used_relation_enums.contains(&base_relation_enum) {
-                format!(
-                    "{base_relation_enum}{}",
-                    sanitize_type_name(&to_pascal_case(&table.name))
-                )
-            } else {
-                base_relation_enum.clone()
-            };
-            used_relation_enums.insert(relation_enum_name.clone());
+        let attr = if let Some(relation_enum_name) = relation_enum {
             format!(
                 "    #[sea_orm(belongs_to, relation_enum = \"{relation_enum_name}\", from = \"{from}\", to = \"{to}\")]"
             )
@@ -154,6 +189,7 @@ pub(in crate::seaorm) fn relation_field_defs_with_schema(
         }
     }
 
+    let mut used_relation_enums = relation_enums.into_iter().flatten().collect();
     let reverse_relations = reverse_relation_field_defs(
         table,
         schema,

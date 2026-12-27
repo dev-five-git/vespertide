@@ -1,0 +1,55 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "road",
+  "columns": [
+    {
+      "name": "tenant",
+      "type": "integer",
+      "nullable": false
+    },
+    {
+      "name": "from_id",
+      "type": "integer",
+      "nullable": false
+    },
+    {
+      "name": "to_id",
+      "type": "integer",
+      "nullable": false
+    }
+  ],
+  "constraints": [
+    {
+      "type": "primary_key",
+      "columns": [
+        "tenant",
+        "from_id",
+        "to_id"
+      ]
+    },
+    {
+      "type": "foreign_key",
+      "columns": [
+        "tenant",
+        "from_id"
+      ],
+      "ref_table": "place",
+      "ref_columns": [
+        "tenant",
+        "id"
+      ]
+    },
+    {
+      "type": "foreign_key",
+      "columns": [
+        "tenant",
+        "to_id"
+      ],
+      "ref_table": "place",
+      "ref_columns": [
+        "tenant",
+        "id"
+      ]
+    }
+  ]
+}

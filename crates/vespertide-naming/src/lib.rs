@@ -342,9 +342,66 @@ pub fn sanitize_identifier(name: &str, start: IdentifierStart) -> String {
 /// assert_eq!(seaorm_module_name("users"), "users");
 /// assert_eq!(seaorm_module_name("1users"), "x1users");
 /// assert_eq!(seaorm_module_name("user-profile"), "user_profile");
+/// assert_eq!(seaorm_module_name("type"), "type_");
 /// ```
+///
+/// A keyword takes a trailing `_` rather than `r#`: `mod.rs` would be the
+/// parent module, and `sea-orm` builds identifiers out of the module name.
 pub fn seaorm_module_name(name: &str) -> String {
-    sanitize_identifier(name, IdentifierStart::Letter)
+    let mut module = seaorm_identifier(name);
+    if is_rust_keyword(&module) {
+        module.push('_');
+    }
+    module
+}
+
+/// `name` as an identifier `sea-orm` can take apart and put together again.
+///
+/// Starts with a letter, for the reason [`seaorm_module_name`] gives. The
+/// keywords that have no raw form get the same letter: `self_` would not do,
+/// since `PascalCase`-ing it leaves `Self`. Other keywords are returned as they
+/// are, for the caller to escape.
+///
+/// # Examples
+/// ```
+/// use vespertide_naming::seaorm_identifier;
+///
+/// assert_eq!(seaorm_identifier("1st"), "x1st");
+/// assert_eq!(seaorm_identifier("self"), "xself");
+/// assert_eq!(seaorm_identifier("Self"), "XSelf");
+/// ```
+pub fn seaorm_identifier(name: &str) -> String {
+    let mut identifier = sanitize_identifier(name, IdentifierStart::Letter);
+    match identifier.as_str() {
+        "self" | "super" | "crate" => identifier.insert(0, 'x'),
+        "Self" => identifier.insert(0, 'X'),
+        _ => {}
+    }
+    identifier
+}
+
+/// Whether `name` is a Rust keyword, and so not an identifier as it stands.
+/// Reference: <https://doc.rust-lang.org/reference/keywords.html>
+///
+/// # Examples
+/// ```
+/// use vespertide_naming::is_rust_keyword;
+///
+/// assert!(is_rust_keyword("type"));
+/// assert!(!is_rust_keyword("types"));
+/// ```
+pub fn is_rust_keyword(name: &str) -> bool {
+    const RUST_KEYWORDS: &[&str] = &[
+        // Strict keywords
+        "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
+        "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move",
+        "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait",
+        "true", "type", "unsafe", "use", "where", "while",
+        // Reserved keywords (for future use)
+        "abstract", "become", "box", "do", "final", "macro", "override", "priv", "try", "typeof",
+        "unsized", "virtual", "yield",
+    ];
+    RUST_KEYWORDS.contains(&name)
 }
 
 /// Simple pluralization for relation field names.
@@ -497,6 +554,21 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
     use rstest::rstest;
+
+    #[rstest]
+    #[case("users", "users")]
+    #[case("1users", "x1users")]
+    #[case("user-profile", "user_profile")]
+    #[case("type", "type_")]
+    #[case("mod", "mod_")]
+    #[case("types", "types")]
+    #[case("self", "xself")]
+    #[case("super", "xsuper")]
+    #[case("crate", "xcrate")]
+    #[case("Self", "XSelf")]
+    fn seaorm_module_names_are_identifiers(#[case] table: &str, #[case] module: &str) {
+        assert_eq!(seaorm_module_name(table), module);
+    }
 
     // ========================================================================
     // Relation Naming Tests

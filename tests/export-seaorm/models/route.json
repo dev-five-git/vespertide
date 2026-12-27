@@ -1,0 +1,70 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "route",
+  "columns": [
+    {
+      "name": "id",
+      "type": "integer",
+      "nullable": false
+    },
+    {
+      "name": "tenant",
+      "type": "integer",
+      "nullable": false
+    },
+    {
+      "name": "start_id",
+      "type": "integer",
+      "nullable": false
+    },
+    {
+      "name": "end_id",
+      "type": "integer",
+      "nullable": false
+    },
+    {
+      "name": "role",
+      "type": {
+        "kind": "enum",
+        "name": "role",
+        "values": [
+          "a",
+          "b"
+        ]
+      },
+      "nullable": false
+    }
+  ],
+  "constraints": [
+    {
+      "type": "primary_key",
+      "columns": [
+        "id"
+      ]
+    },
+    {
+      "type": "foreign_key",
+      "columns": [
+        "tenant",
+        "start_id"
+      ],
+      "ref_table": "place",
+      "ref_columns": [
+        "tenant",
+        "id"
+      ]
+    },
+    {
+      "type": "foreign_key",
+      "columns": [
+        "tenant",
+        "end_id"
+      ],
+      "ref_table": "place",
+      "ref_columns": [
+        "tenant",
+        "id"
+      ]
+    }
+  ]
+}

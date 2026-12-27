@@ -337,3 +337,123 @@ fn ambiguous_one_to_one_falls_back_to_has_many(
     assert!(!rendered.contains("has_one"), "{rendered}");
     assert!(rendered.contains(expected), "{rendered}");
 }
+
+/// `table(id, columns)` with one composite key to `place(tenant, id)` for each
+/// of `keys`.
+fn table_with_composite_fks(name: &str, columns: &[&str], keys: &[[&str; 2]]) -> TableDef {
+    use crate::tests::fixtures::{fk, pk, simple};
+
+    let mut constraints = vec![pk(columns)];
+    constraints.extend(keys.iter().map(|key| fk(key, "place", &["tenant", "id"])));
+    TableDef {
+        name: name.into(),
+        description: None,
+        columns: columns
+            .iter()
+            .map(|column| simple(column, SimpleColumnType::Integer))
+            .collect(),
+        constraints,
+    }
+}
+
+/// The values `attribute` takes in `rendered`, in order.
+fn values_of<'a>(rendered: &'a str, attribute: &str) -> Vec<&'a str> {
+    rendered
+        .split(&format!(" {attribute} = \""))
+        .skip(1)
+        .map(|rest| rest.split('"').next().unwrap())
+        .collect()
+}
+
+/// Keys that start with the same column get their names told apart, and the
+/// other side has to use the names they ended up with (#232).
+#[test]
+fn via_rel_names_the_relation_of_its_own_foreign_key() {
+    let place = table_with_composite_fks("place", &["tenant", "id"], &[]);
+    let keys = [["tenant", "a_id"], ["tenant", "b_id"], ["tenant", "c_id"]];
+    let mut route = table_with_composite_fks("route", &["id"], &keys);
+    // Not ambiguous, so it keeps the default name and takes none of theirs.
+    route
+        .constraints
+        .push(crate::tests::fixtures::fk(&["type_id"], "type", &["id"]));
+    let schema = vec![place.clone(), route.clone()];
+
+    let names = ["Tenant", "TenantRoute", "TenantRoute2"];
+    let forward = render_entity_with_schema(&route, &schema);
+    assert_eq!(values_of(&forward, "relation_enum"), names, "{forward}");
+    let reverse = render_entity_with_schema(&place, &schema);
+    assert_eq!(values_of(&reverse, "via_rel"), names, "{reverse}");
+}
+
+#[test]
+fn self_junction_over_composite_keys_links_each_role() {
+    let place = table_with_composite_fks("place", &["tenant", "id"], &[]);
+    let road = table_with_composite_fks(
+        "road",
+        &["tenant", "from_id", "to_id"],
+        &[["tenant", "from_id"], ["tenant", "to_id"]],
+    );
+    let rendered = render_entity_with_schema(&place, &[place.clone(), road]);
+
+    let link = "impl Linked for FromIdToToIdViaRoad {
+    type FromEntity = Entity;
+    type ToEntity = Entity;
+
+    fn link(&self) -> Vec<RelationDef> {
+        vec![
+            super::road::Relation::Tenant.def().rev(),
+            super::road::Relation::TenantRoad.def(),
+        ]
+    }
+}";
+    assert!(rendered.contains(link), "{rendered}");
+    assert!(
+        rendered.contains("find_from_ids_via_road_from_to_id"),
+        "{rendered}"
+    );
+}
+
+/// `r#` escapes a whole identifier, so it never ends up inside one.
+#[test]
+fn relation_fields_of_keyword_tables_are_identifiers() {
+    use crate::tests::fixtures::{fk, pk, simple};
+
+    let table = |name: &str, columns: &[&str], constraints| TableDef {
+        name: name.into(),
+        description: None,
+        columns: columns
+            .iter()
+            .map(|column| simple(column, SimpleColumnType::Integer))
+            .collect(),
+        constraints,
+    };
+    let ty = table("type", &["id"], vec![pk(&["id"])]);
+    let junction = table(
+        "use",
+        &["type_id", "loop_id"],
+        vec![
+            pk(&["type_id", "loop_id"]),
+            fk(&["type_id"], "type", &["id"]),
+            fk(&["loop_id"], "loop", &["id"]),
+        ],
+    );
+    let schema = [
+        ty.clone(),
+        table("loop", &["id"], vec![pk(&["id"])]),
+        junction.clone(),
+    ];
+
+    let rendered = render_entity_with_schema(&ty, &schema);
+    for field in [
+        "pub uses: HasMany<super::use_::Entity>",
+        "via = \"use_\"",
+        "pub loops_via_use: HasMany<super::loop_::Entity>",
+    ] {
+        assert!(rendered.contains(field), "{field}\n{rendered}");
+    }
+    let rendered = render_entity_with_schema(&junction, &schema);
+    assert!(
+        rendered.contains("pub r#type: HasOne<super::type_::Entity>"),
+        "{rendered}"
+    );
+}
