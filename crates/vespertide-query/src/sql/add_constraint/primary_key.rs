@@ -63,11 +63,8 @@ fn build_pk_pre_cleanup<T: AsRef<str>>(
     strategy: &PrimaryKeyAdditionStrategy,
     current_schema: &[TableDef],
 ) -> Vec<BuiltQuery> {
-    let keep = match strategy {
-        PrimaryKeyAdditionStrategy::RejectDuplicates => return vec![],
-        PrimaryKeyAdditionStrategy::DeleteDuplicates { keep } => *keep,
-        #[cfg(not(tarpaulin_include))]
-        _ => return vec![], // `#[non_exhaustive]` future-variant guard; unreachable today.
+    let PrimaryKeyAdditionStrategy::DeleteDuplicates { keep } = strategy else {
+        return vec![];
     };
     let Some(old_pk_column) =
         super::try_resolve_single_pk_column(table, current_schema, new_pk_columns)
@@ -79,7 +76,7 @@ fn build_pk_pre_cleanup<T: AsRef<str>>(
         table,
         &old_pk_column,
         new_pk_columns,
-        keep,
+        *keep,
     )]
 }
 

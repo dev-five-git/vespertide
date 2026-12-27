@@ -127,30 +127,46 @@ pub(in crate::commands::revision) fn prompt_unique_additions(
     println!("{}", format_unique_addition_header(warning));
     super::print_section_rule();
 
-    let auto_cleanup_available = matches!(warning.pk_kind, PkKind::SingleAutoCleanupCapable { .. });
+    select_option(
+        "  How should pre-existing duplicates be handled?",
+        unique_addition_options(warning),
+    )
+    .context("failed to read unique-addition choice")
+}
 
-    let mut labels: Vec<String> = vec![keep_data_label("duplicates")];
-    let mut outcomes: Vec<Option<UniqueAdditionChoice>> = vec![Some(UniqueAdditionChoice::Reject)];
-    if auto_cleanup_available {
-        labels.push("Delete duplicates, keep FIRST (smallest PK)".to_string());
-        outcomes.push(Some(UniqueAdditionChoice::DeleteDuplicates(
-            KeepPolicy::First,
-        )));
-        labels.push("Delete duplicates, keep LAST (largest PK)".to_string());
-        outcomes.push(Some(UniqueAdditionChoice::DeleteDuplicates(
-            KeepPolicy::Last,
-        )));
+fn unique_addition_options(warning: &UniqueAdditionWarning) -> PromptOptions<UniqueAdditionChoice> {
+    let mut options = vec![(
+        keep_data_label("duplicates"),
+        Some(UniqueAdditionChoice::Reject),
+    )];
+    if matches!(warning.pk_kind, PkKind::SingleAutoCleanupCapable { .. }) {
+        options.push((
+            "Delete duplicates, keep FIRST (smallest PK)".to_string(),
+            Some(UniqueAdditionChoice::DeleteDuplicates(KeepPolicy::First)),
+        ));
+        options.push((
+            "Delete duplicates, keep LAST (largest PK)".to_string(),
+            Some(UniqueAdditionChoice::DeleteDuplicates(KeepPolicy::Last)),
+        ));
     }
-    labels.push("Cancel migration".to_string());
-    outcomes.push(None);
+    options.push(("Cancel migration".to_string(), None));
+    options
+}
 
+/// What a prompt offers, in order: the label and what picking it means.
+/// `None` cancels the revision.
+type PromptOptions<T> = Vec<(String, Option<T>)>;
+
+/// Ask which of `options` to take. Enter takes the first one.
+#[cfg(not(tarpaulin_include))]
+fn select_option<T>(prompt: &str, options: PromptOptions<T>) -> Result<Option<T>> {
+    let (labels, mut outcomes): (Vec<_>, Vec<_>) = options.into_iter().unzip();
     let selection = Select::new()
-        .with_prompt("  How should pre-existing duplicates be handled?")
+        .with_prompt(prompt)
         .items(&labels)
         .default(0)
-        .interact()
-        .context("failed to read unique-addition choice")?;
-    Ok(outcomes[selection])
+        .interact()?;
+    Ok(outcomes.swap_remove(selection))
 }
 
 /// First and default answer to every "what about the rows already there?"
@@ -262,29 +278,32 @@ pub(in crate::commands::revision) fn prompt_fk_orphan_additions(
     println!("{}", format_fk_orphan_addition_header(warning));
     super::print_section_rule();
 
-    let mut labels: Vec<String> = vec![keep_data_label("orphan rows")];
-    let mut outcomes: Vec<Option<FkOrphanChoice>> = vec![Some(FkOrphanChoice::Reject)];
+    select_option(
+        "  How should pre-existing orphan rows be handled?",
+        fk_orphan_addition_options(warning),
+    )
+    .context("failed to read fk-orphan-addition choice")
+}
 
+fn fk_orphan_addition_options(warning: &FkOrphanAdditionWarning) -> PromptOptions<FkOrphanChoice> {
+    let mut options = vec![(keep_data_label("orphan rows"), Some(FkOrphanChoice::Reject))];
     if warning.all_columns_nullable {
-        labels.push("Nullify orphan references".to_string());
-        outcomes.push(Some(FkOrphanChoice::Nullify));
-        labels.push("Delete orphan rows".to_string());
-        outcomes.push(Some(FkOrphanChoice::Delete));
+        options.push((
+            "Nullify orphan references".to_string(),
+            Some(FkOrphanChoice::Nullify),
+        ));
+        options.push((
+            "Delete orphan rows".to_string(),
+            Some(FkOrphanChoice::Delete),
+        ));
     } else {
-        labels
-            .push("Delete orphan rows (Nullify unavailable: FK columns are NOT NULL)".to_string());
-        outcomes.push(Some(FkOrphanChoice::Delete));
+        options.push((
+            "Delete orphan rows (Nullify unavailable: FK columns are NOT NULL)".to_string(),
+            Some(FkOrphanChoice::Delete),
+        ));
     }
-    labels.push("Cancel migration".to_string());
-    outcomes.push(None);
-
-    let selection = Select::new()
-        .with_prompt("  How should pre-existing orphan rows be handled?")
-        .items(&labels)
-        .default(0)
-        .interact()
-        .context("failed to read fk-orphan-addition choice")?;
-    Ok(outcomes[selection])
+    options.push(("Cancel migration".to_string(), None));
+    options
 }
 
 fn format_fk_orphan_addition_header(warning: &FkOrphanAdditionWarning) -> String {
@@ -378,32 +397,37 @@ pub(in crate::commands::revision) fn prompt_check_additions(
     println!("{}", format_check_addition_header(warning));
     super::print_section_rule();
 
-    let mut labels: Vec<String> = vec![keep_data_label("violating rows")];
-    let mut outcomes: Vec<Option<CheckViolationChoice>> = vec![Some(CheckViolationChoice::Reject)];
+    select_option(
+        "  How should pre-existing violating rows be handled?",
+        check_addition_options(warning),
+    )
+    .context("failed to read check-addition choice")
+}
 
+fn check_addition_options(warning: &CheckAdditionWarning) -> PromptOptions<CheckViolationChoice> {
+    let mut options = vec![(
+        keep_data_label("violating rows"),
+        Some(CheckViolationChoice::Reject),
+    )];
     if warning.target_column_nullable {
-        labels.push("Nullify the violating column".to_string());
-        outcomes.push(Some(CheckViolationChoice::Nullify {
-            column: warning.target_column.clone(),
-        }));
-        labels.push("Delete violating rows".to_string());
-        outcomes.push(Some(CheckViolationChoice::Delete));
+        options.push((
+            "Nullify the violating column".to_string(),
+            Some(CheckViolationChoice::Nullify {
+                column: warning.target_column.clone(),
+            }),
+        ));
+        options.push((
+            "Delete violating rows".to_string(),
+            Some(CheckViolationChoice::Delete),
+        ));
     } else {
-        labels.push(
+        options.push((
             "Delete violating rows (Nullify unavailable: target column is NOT NULL)".to_string(),
-        );
-        outcomes.push(Some(CheckViolationChoice::Delete));
+            Some(CheckViolationChoice::Delete),
+        ));
     }
-    labels.push("Cancel migration".to_string());
-    outcomes.push(None);
-
-    let selection = Select::new()
-        .with_prompt("  How should pre-existing violating rows be handled?")
-        .items(&labels)
-        .default(0)
-        .interact()
-        .context("failed to read check-addition choice")?;
-    Ok(outcomes[selection].clone())
+    options.push(("Cancel migration".to_string(), None));
+    options
 }
 
 fn format_check_addition_header(warning: &CheckAdditionWarning) -> String {
@@ -485,30 +509,34 @@ pub(in crate::commands::revision) fn prompt_pk_additions(
     println!("{}", format_pk_addition_header(warning));
     super::print_section_rule();
 
-    let mut labels: Vec<String> = vec![keep_data_label("duplicates")];
-    let mut outcomes: Vec<Option<PrimaryKeyAdditionChoice>> =
-        vec![Some(PrimaryKeyAdditionChoice::Reject)];
+    select_option(
+        "  How should the PRIMARY KEY addition handle existing data?",
+        pk_addition_options(warning),
+    )
+    .context("failed to read pk-addition choice")
+}
 
+fn pk_addition_options(
+    warning: &PrimaryKeyAdditionWarning,
+) -> PromptOptions<PrimaryKeyAdditionChoice> {
+    let mut options = vec![(
+        keep_data_label("duplicates"),
+        Some(PrimaryKeyAdditionChoice::Reject),
+    )];
     if warning.auto_cleanup_capable {
-        labels.push("Delete duplicates, keep FIRST (smallest baseline PK)".to_string());
-        outcomes.push(Some(PrimaryKeyAdditionChoice::DeleteDuplicates(
-            KeepPolicy::First,
-        )));
-        labels.push("Delete duplicates, keep LAST (largest baseline PK)".to_string());
-        outcomes.push(Some(PrimaryKeyAdditionChoice::DeleteDuplicates(
-            KeepPolicy::Last,
-        )));
+        options.push((
+            "Delete duplicates, keep FIRST (smallest baseline PK)".to_string(),
+            Some(PrimaryKeyAdditionChoice::DeleteDuplicates(
+                KeepPolicy::First,
+            )),
+        ));
+        options.push((
+            "Delete duplicates, keep LAST (largest baseline PK)".to_string(),
+            Some(PrimaryKeyAdditionChoice::DeleteDuplicates(KeepPolicy::Last)),
+        ));
     }
-    labels.push("Cancel migration".to_string());
-    outcomes.push(None);
-
-    let selection = Select::new()
-        .with_prompt("  How should the PRIMARY KEY addition handle existing data?")
-        .items(&labels)
-        .default(0)
-        .interact()
-        .context("failed to read pk-addition choice")?;
-    Ok(outcomes[selection])
+    options.push(("Cancel migration".to_string(), None));
+    options
 }
 
 fn format_pk_addition_header(warning: &PrimaryKeyAdditionWarning) -> String {
