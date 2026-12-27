@@ -240,7 +240,7 @@ fn is_model_file(path: &Path) -> bool {
 fn parse_table(path: &Path, content: &str) -> Option<TableDef> {
     match path.extension().and_then(|e| e.to_str()) {
         Some("json") => serde_json::from_str(content).ok(),
-        Some("yaml" | "yml") => serde_yaml::from_str(content).ok(),
+        Some("yaml" | "yml") => yaml_serde::from_str(content).ok(),
         _ => None,
     }
 }

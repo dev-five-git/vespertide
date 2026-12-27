@@ -629,7 +629,7 @@ fn value_with_insert(label: &str, detail: String, insert_text: String) -> Domain
 fn parse_table(text: &str) -> Option<vespertide_core::TableDef> {
     serde_json::from_str(text)
         .ok()
-        .or_else(|| serde_yaml::from_str(text).ok())
+        .or_else(|| yaml_serde::from_str(text).ok())
 }
 
 #[cfg(test)]

@@ -97,10 +97,10 @@ mod tests {
         assert!(path.exists());
 
         let text = std_fs::read_to_string(path).unwrap();
-        let value: serde_yaml::Value = serde_yaml::from_str(&text).unwrap();
+        let value: yaml_serde::Value = yaml_serde::from_str(&text).unwrap();
         let schema = value
             .as_mapping()
-            .and_then(|m| m.get(serde_yaml::Value::String("$schema".into())))
+            .and_then(|m| m.get(yaml_serde::Value::String("$schema".into())))
             .and_then(|v| v.as_str());
         assert_eq!(schema, Some(expected_schema.as_str()));
     }
@@ -121,10 +121,10 @@ mod tests {
         assert!(path.exists());
 
         let text = std_fs::read_to_string(path).unwrap();
-        let value: serde_yaml::Value = serde_yaml::from_str(&text).unwrap();
+        let value: yaml_serde::Value = yaml_serde::from_str(&text).unwrap();
         let schema = value
             .as_mapping()
-            .and_then(|m| m.get(serde_yaml::Value::String("$schema".into())))
+            .and_then(|m| m.get(yaml_serde::Value::String("$schema".into())))
             .and_then(|v| v.as_str());
         assert_eq!(schema, Some(expected_schema.as_str()));
     }

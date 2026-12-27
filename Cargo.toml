@@ -32,6 +32,10 @@ resolver = "2"
 
 [workspace.package]
 edition = "2024"
+# The latest stable Rust, see rust-toolchain.toml. Too old a toolchain then says
+# which version it needs instead of failing on an unstable feature (#230), and
+# clippy (`incompatible_msrv`) refuses std items newer than this.
+rust-version = "1.101"
 license = "Apache-2.0"
 repository = "https://github.com/dev-five-git/vespertide"
 documentation = "https://docs.rs/vespertide"

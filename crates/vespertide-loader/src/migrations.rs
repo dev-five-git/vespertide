@@ -89,7 +89,7 @@ fn load_migration_file(path: &Path) -> Result<MigrationPlan> {
         serde_json::from_str(&content)
             .with_context(|| format!("parse migration: {}", path.display()))?
     } else {
-        serde_yaml::from_str(&content)
+        yaml_serde::from_str(&content)
             .with_context(|| format!("parse migration: {}", path.display()))?
     };
 
@@ -108,7 +108,7 @@ fn load_migration_file_internal(path: &Path) -> Result<MigrationPlan, String> {
         serde_json::from_str(&content)
             .map_err(|e| format!("Failed to parse JSON migration {}: {}", path.display(), e))?
     } else {
-        serde_yaml::from_str(&content)
+        yaml_serde::from_str(&content)
             .map_err(|e| format!("Failed to parse YAML migration {}: {}", path.display(), e))?
     };
 

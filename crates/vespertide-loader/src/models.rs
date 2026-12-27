@@ -90,7 +90,7 @@ fn load_model_file(path: &Path) -> Result<TableDef> {
         serde_json::from_str(&content)
             .with_context(|| format!("parse JSON model: {}", path.display()))?
     } else {
-        serde_yaml::from_str(&content)
+        yaml_serde::from_str(&content)
             .with_context(|| format!("parse YAML model: {}", path.display()))?
     };
 
@@ -212,7 +212,7 @@ mod tests {
                 strategy: vespertide_core::PrimaryKeyAdditionStrategy::default(),
             }],
         };
-        fs::write("models/users.yaml", serde_yaml::to_string(&table).unwrap()).unwrap();
+        fs::write("models/users.yaml", yaml_serde::to_string(&table).unwrap()).unwrap();
 
         let models = load_models(&VespertideConfig::default()).unwrap();
         assert_eq!(models.len(), 1);
@@ -485,7 +485,7 @@ mod tests {
         };
         fs::write(
             models_dir.join("users.yaml"),
-            serde_yaml::to_string(&table).unwrap(),
+            yaml_serde::to_string(&table).unwrap(),
         )
         .unwrap();
 
@@ -494,6 +494,36 @@ mod tests {
         let models = result.unwrap();
         assert_eq!(models.len(), 1);
         assert_eq!(models[0].name, "users");
+    }
+
+    /// Hand-written models leave these unquoted. A parser that takes them for
+    /// booleans or numbers fails on the enum and changes the defaults (#217).
+    #[test]
+    #[serial]
+    fn yaml_words_that_look_like_other_types_stay_text() {
+        let tmp = tempdir().unwrap();
+        fs::create_dir_all(tmp.path().join("models")).unwrap();
+        let text = "name: survey\n\
+            columns:\n\
+            - name: answer\n  \
+              type: {kind: enum, name: answer, values: [yes, no, on]}\n  \
+              nullable: false\n  \
+              default: no\n\
+            - name: code\n  \
+              type: text\n  \
+              nullable: false\n  \
+              default: 0123\n";
+        fs::write(tmp.path().join("models/survey.yaml"), text).unwrap();
+
+        let models = load_models_from_dir(Some(tmp.path().to_path_buf())).unwrap();
+
+        let columns = serde_json::to_value(&models[0].columns).unwrap();
+        assert_eq!(
+            columns[0]["type"]["values"],
+            serde_json::json!(["yes", "no", "on"])
+        );
+        assert_eq!(columns[0]["default"], "no");
+        assert_eq!(columns[1]["default"], "0123");
     }
 
     #[test]
@@ -515,7 +545,7 @@ mod tests {
         };
         fs::write(
             models_dir.join("users.yml"),
-            serde_yaml::to_string(&table).unwrap(),
+            yaml_serde::to_string(&table).unwrap(),
         )
         .unwrap();
 

@@ -2,6 +2,7 @@
 name = "vespertide-napi"
 version = "0.1.0"
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "N-API bridge that ships the vespertide CLI to npm"
