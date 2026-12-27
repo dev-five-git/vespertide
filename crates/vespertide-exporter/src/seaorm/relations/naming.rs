@@ -133,9 +133,18 @@ pub(in crate::seaorm) fn pluralize(name: &str) -> String {
         out.push_str(stem);
         out.push_str("ies");
         out
+    } else if takes_es(name) {
+        format!("{name}es")
     } else {
         format!("{name}s")
     }
+}
+
+/// `search`, `wish` and `box` take `es`. A `ch` read as `k` takes a plain `s`;
+/// only the words a table is likely to be named after are listed.
+fn takes_es(name: &str) -> bool {
+    let read_as_k = ["epoch", "tech"].iter().any(|word| name.ends_with(word));
+    !read_as_k && ["ch", "sh", "x"].iter().any(|end| name.ends_with(end))
 }
 
 /// True when the character *before* the trailing `y` is a vowel (e.g. `day`,
