@@ -303,7 +303,9 @@ pub(super) fn render_indexes_and_uniques(lines: &mut Vec<String>, constraints: &
             _ => None,
         }) {
             let cols_str = crate::utils::common::join_quoted(columns);
-            let comment = name.as_deref().map_or_default(|n| format!(" // {n}"));
+            let comment = name
+                .as_deref()
+                .map_or_else(String::new, |n| format!(" // {n}"));
             lines.push(format!("    &[{cols_str}],{comment}"));
         }
         lines.push("];".into());
