@@ -11,10 +11,11 @@ use vespertide_core::{ColumnName, TableConstraint, TableDef, TableName};
 use vespertide_naming::seaorm_module_name;
 
 use super::super::imports::{
-    absolute_module_path, sanitize_field_name, sanitize_type_name, to_pascal_case, unique_name,
+    absolute_module_path, sanitize_type_name, to_pascal_case, unique_name,
 };
 use super::super::render::primary_key_columns;
-use super::naming::{generate_relation_enum_name, pluralize};
+use super::foreign_key_relation_names;
+use super::naming::{field_name_part, pluralize};
 
 pub(super) struct SelfRefJunction {
     pub(super) junction_table: String,
@@ -26,6 +27,7 @@ pub(super) fn collect_self_ref_junction(
     current_table: &TableDef,
     junction_table: &TableDef,
     junction_pk: &HashSet<&str>,
+    schema: &[TableDef],
 ) -> Option<SelfRefJunction> {
     if junction_pk.len() < 2 {
         return None;
@@ -66,12 +68,31 @@ pub(super) fn collect_self_ref_junction(
 
     Some(SelfRefJunction {
         junction_table: junction_table.name.to_string(),
-        role_columns: fks.iter().map(|(cols, _)| cols[0].to_string()).collect(),
-        role_relations: fks
-            .iter()
-            .map(|(cols, _)| generate_relation_enum_name(cols))
+        role_columns: (0..fks.len())
+            .map(|role| role_column(&fks, role).to_string())
             .collect(),
+        role_relations: foreign_key_relation_names(junction_table, schema),
     })
+}
+
+/// The column that names the `role`-th key: its first one, unless another key
+/// starts with the same column (`(tenant, a_id)` and `(tenant, b_id)`). Then
+/// it is the first column no other key has.
+fn role_column<'a>(fks: &[(&'a [ColumnName], &TableName)], role: usize) -> &'a ColumnName {
+    let columns = fks[role].0;
+    let others = || {
+        fks.iter()
+            .enumerate()
+            .filter(move |(index, _)| *index != role)
+            .map(|(_, (columns, _))| *columns)
+    };
+    if others().all(|other| other[0] != columns[0]) {
+        return &columns[0];
+    }
+    columns
+        .iter()
+        .find(|column| others().all(|other| !other.contains(column)))
+        .unwrap_or(&columns[0])
 }
 
 pub(super) fn self_ref_link_name(
@@ -128,7 +149,8 @@ pub(in crate::seaorm) fn render_self_ref_link_helpers(
         }
 
         let other_pk = primary_key_columns(other_table);
-        let Some(self_ref_junction) = collect_self_ref_junction(table, other_table, &other_pk)
+        let Some(self_ref_junction) =
+            collect_self_ref_junction(table, other_table, &other_pk, schema)
         else {
             continue;
         };
@@ -188,7 +210,8 @@ pub(in crate::seaorm) fn render_self_ref_query_helpers(
         }
 
         let other_pk = primary_key_columns(other_table);
-        let Some(self_ref_junction) = collect_self_ref_junction(table, other_table, &other_pk)
+        let Some(self_ref_junction) =
+            collect_self_ref_junction(table, other_table, &other_pk, schema)
         else {
             continue;
         };
@@ -202,9 +225,9 @@ pub(in crate::seaorm) fn render_self_ref_query_helpers(
                 let link_name = self_ref_link_name(&self_ref_junction, from_idx, to_idx);
                 let method_base = format!(
                     "find_{}_via_{}_from_{}",
-                    pluralize(&sanitize_field_name(to_col)),
-                    sanitize_field_name(&self_ref_junction.junction_table),
-                    sanitize_field_name(from_col)
+                    pluralize(&field_name_part(to_col)),
+                    field_name_part(&self_ref_junction.junction_table),
+                    field_name_part(from_col)
                 );
                 let method_name = unique_name(&method_base, &mut used_method_names);
 
@@ -231,4 +254,25 @@ pub(in crate::seaorm) fn render_self_ref_query_helpers(
     out.extend(methods);
     out.push("}".into());
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::*;
+
+    #[rstest]
+    #[case::own_first_column([["a_id", "x"], ["b_id", "x"]], ["a_id", "b_id"])]
+    #[case::shared_first_column([["tenant", "a_id"], ["tenant", "b_id"]], ["a_id", "b_id"])]
+    #[case::nothing_of_its_own([["tenant", "a_id"], ["tenant", "a_id"]], ["tenant", "tenant"])]
+    fn names_a_role_after_a_column_that_tells_it_apart(
+        #[case] keys: [[&str; 2]; 2],
+        #[case] roles: [&str; 2],
+    ) {
+        let keys = keys.map(|key| key.map(ColumnName::from));
+        let place = TableName::from("place");
+        let fks: Vec<_> = keys.iter().map(|key| (key.as_slice(), &place)).collect();
+        assert_eq!([0, 1].map(|role| role_column(&fks, role).as_str()), roles);
+    }
 }

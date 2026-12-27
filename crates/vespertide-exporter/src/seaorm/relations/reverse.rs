@@ -14,7 +14,11 @@ use super::super::imports::{
     to_snake_case, unique_name,
 };
 use super::super::render::primary_key_columns;
-use super::naming::{generate_relation_enum_name, pluralize, unique_relation_enum_name};
+use super::foreign_key_relation_names;
+use super::naming::{
+    field_name_part, generate_relation_enum_name, plural_field_name, pluralize,
+    unique_relation_enum_name,
+};
 use crate::constraint_scan::{junction_targets, single_column_uniques};
 
 /// Information about a reverse relation to be generated.
@@ -98,7 +102,7 @@ pub(super) fn reverse_relation_field_defs(
     table: &TableDef,
     schema: &[TableDef],
     used: &mut HashSet<String>,
-    entity_count: &BTreeMap<&str, usize>,
+    entity_count: &BTreeMap<String, usize>,
     used_relation_enums: &mut HashSet<String>,
     module_paths: &HashMap<String, Vec<String>>,
     crate_prefix: &str,
@@ -118,7 +122,7 @@ struct ReverseRelationFieldCtx<'a> {
     table: &'a TableDef,
     schema: &'a [TableDef],
     used: &'a mut HashSet<String>,
-    entity_count: &'a BTreeMap<&'a str, usize>,
+    entity_count: &'a BTreeMap<String, usize>,
     used_relation_enums: &'a mut HashSet<String>,
     module_paths: &'a HashMap<String, Vec<String>>,
     crate_prefix: &'a str,
@@ -172,7 +176,13 @@ fn reverse_relation_field_defs_inner(ctx: ReverseRelationFieldCtx<'_>) -> Vec<St
             continue;
         }
 
-        for constraint in &other_table.constraints {
+        // The other table names its own keys. Worked out only when needed.
+        let mut relation_names: Option<Vec<String>> = None;
+        let foreign_keys = other_table
+            .constraints
+            .iter()
+            .filter(|constraint| matches!(constraint, TableConstraint::ForeignKey { .. }));
+        for (fk_index, constraint) in foreign_keys.enumerate() {
             if let TableConstraint::ForeignKey {
                 columns, ref_table, ..
             } = constraint
@@ -202,30 +212,36 @@ fn reverse_relation_field_defs_inner(ctx: ReverseRelationFieldCtx<'_>) -> Vec<St
                             .get(other_table.name.as_str())
                             .is_some_and(|count| *count > 1);
                     let is_one_to_one = references_one && !is_ambiguous;
+                    let via_rel = is_ambiguous.then(|| {
+                        relation_names
+                            .get_or_insert_with(|| foreign_key_relation_names(other_table, schema))
+                            [fk_index]
+                            .clone()
+                    });
 
                     // Generate base field name
                     let base_relation_enum = generate_relation_enum_name(columns);
                     let field_base = if has_multiple_fks {
                         format!(
                             "{}_{}",
-                            sanitize_field_name(&to_snake_case(&base_relation_enum)),
-                            pluralize(&sanitize_field_name(&other_table.name))
+                            field_name_part(&to_snake_case(&base_relation_enum)),
+                            pluralize(&field_name_part(&other_table.name))
                         )
                     } else if is_one_to_one {
                         sanitize_field_name(&other_table.name)
                     } else {
-                        pluralize(&sanitize_field_name(&other_table.name))
+                        plural_field_name(&other_table.name)
                     };
 
                     relations.push(ReverseRelation {
                         target_entity: other_table.name.to_string(),
                         is_one_to_one,
                         field_base,
-                        base_relation_enum: base_relation_enum.clone(),
+                        base_relation_enum,
                         source_table: other_table.name.to_string(),
                         has_multiple_fks,
                         via: None,
-                        via_rel: Some(base_relation_enum),
+                        via_rel,
                         is_m2m: false,
                     });
                 }
@@ -335,7 +351,7 @@ fn collect_many_to_many_relations(
 
     // First, add has_many to the junction table itself (direct relation, not M2M)
     let junction_pascal = to_pascal_case(&junction_table.name);
-    let junction_base = pluralize(&sanitize_field_name(&junction_table.name));
+    let junction_base = plural_field_name(&junction_table.name);
     relations.push(ReverseRelation {
         target_entity: junction_table.name.to_string(),
         is_one_to_one: false,
@@ -357,8 +373,8 @@ fn collect_many_to_many_relations(
 
         let field_base = format!(
             "{}_via_{}",
-            pluralize(&sanitize_field_name(ref_table)),
-            sanitize_field_name(&junction_table.name)
+            pluralize(&field_name_part(ref_table)),
+            field_name_part(&junction_table.name)
         );
         // `junction_pascal` is loop-invariant: computed once above rather than
         // re-derived per target table.

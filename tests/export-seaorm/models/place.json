@@ -1,0 +1,37 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dev-five-git/vespertide/refs/heads/main/schemas/model.schema.json",
+  "name": "place",
+  "columns": [
+    {
+      "name": "tenant",
+      "type": "integer",
+      "nullable": false
+    },
+    {
+      "name": "id",
+      "type": "integer",
+      "nullable": false
+    },
+    {
+      "name": "role",
+      "type": {
+        "kind": "enum",
+        "name": "role",
+        "values": [
+          "a",
+          "b"
+        ]
+      },
+      "nullable": false
+    }
+  ],
+  "constraints": [
+    {
+      "type": "primary_key",
+      "columns": [
+        "tenant",
+        "id"
+      ]
+    }
+  ]
+}

@@ -14,7 +14,7 @@ pub struct Model {
     pub alt: i32,
     #[sea_orm(has_many, relation_enum = "Src", via_rel = "A")]
     pub a_srcs: HasMany<super::src::Entity>,
-    #[sea_orm(has_many, relation_enum = "A", via_rel = "A")]
+    #[sea_orm(has_many, relation_enum = "A", via_rel = "ASrc")]
     pub a_srcs_1: HasMany<super::src::Entity>,
 }
 

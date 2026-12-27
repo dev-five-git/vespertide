@@ -575,6 +575,33 @@ async fn ensure_mod_chain_escapes_a_name_rust_cannot_start_with() {
     );
 }
 
+/// `mod.rs`, the file and the paths other entities use all name one module
+/// (#231). A directory is a module too.
+#[tokio::test]
+async fn keyword_and_dashed_names_are_the_same_module_everywhere() {
+    use std::path::Path;
+    let tmp = tempdir().unwrap();
+    let root = tmp.path().join("src/models");
+    std_fs::create_dir_all(&root).unwrap();
+    let rel_path = Path::new("my-dir/type.vespertide.json");
+
+    ensure_mod_chain(&root, rel_path).await.unwrap();
+
+    let read = |path: &str| std_fs::read_to_string(root.join(path)).unwrap();
+    assert_eq!(read("mod.rs"), "pub mod my_dir;\n");
+    assert_eq!(read("my_dir/mod.rs"), "pub mod type_;\n");
+    assert_eq!(
+        build_output_path(&root, rel_path, Orm::SeaOrm),
+        root.join("my_dir").join("type_.rs")
+    );
+    assert_eq!(rel_path_to_module_segments(rel_path), ["my_dir", "type_"]);
+    // Only Rust reads the directory as a name.
+    assert_eq!(
+        build_output_path(&root, rel_path, Orm::SqlAlchemy),
+        root.join("my-dir").join("type.py")
+    );
+}
+
 /// `javac` rejects a file whose name does not match its public class, so the
 /// file name has to carry the same escape the renderer applies to a table name
 /// Java cannot use verbatim.

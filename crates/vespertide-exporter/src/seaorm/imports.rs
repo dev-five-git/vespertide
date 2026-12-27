@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use vespertide_naming::{IdentifierStart, seaorm_module_name};
+use vespertide_naming::{is_rust_keyword, seaorm_identifier, seaorm_module_name};
 
 /// Build an absolute `crate::` module path for the target table.
 ///
@@ -59,17 +59,6 @@ pub(super) fn resolve_relation_entity_module_path(
 
     format!("super::{}", seaorm_module_name(target_table))
 }
-/// Rust reserved keywords that cannot be used as identifiers without raw identifier syntax.
-/// Reference: <https://doc.rust-lang.org/reference/keywords.html>
-pub(super) const RUST_KEYWORDS: &[&str] = &[
-    // Strict keywords
-    "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum", "extern",
-    "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move", "mut", "pub",
-    "ref", "return", "self", "Self", "static", "struct", "super", "trait", "true", "type",
-    "unsafe", "use", "where", "while", // Reserved keywords (for future use)
-    "abstract", "become", "box", "do", "final", "macro", "override", "priv", "try", "typeof",
-    "unsized", "virtual", "yield",
-];
 
 /// Field name for a `SeaORM` model.
 ///
@@ -83,9 +72,9 @@ pub(super) fn sanitize_field_name(name: &str) -> String {
         return "_col".into();
     }
 
-    let mut result = vespertide_naming::sanitize_identifier(name, IdentifierStart::Letter);
+    let mut result = seaorm_identifier(name);
 
-    if RUST_KEYWORDS.contains(&result.as_str()) {
+    if is_rust_keyword(&result) {
         // Reuse the already-allocated `result` buffer instead of allocating a
         // second `String` via `format!`; the 2-byte `"r#"` prefix is a single
         // memmove. Output is byte-identical to `format!("r#{result}")`.
@@ -101,7 +90,7 @@ pub(super) fn sanitize_field_name(name: &str) -> String {
 /// be a legal identifier. The letter rule matches [`sanitize_field_name`], so
 /// the whole backend escapes the same way.
 pub(super) fn sanitize_type_name(name: &str) -> String {
-    let mut result = vespertide_naming::sanitize_identifier(name, IdentifierStart::Letter);
+    let mut result = seaorm_identifier(name);
     // The escape letter takes the case of the name it precedes, which reads
     // wrong on a type: `x1stOwner` compiles but trips `non_camel_case_types`.
     if let Some(first) = result.get_mut(..1) {

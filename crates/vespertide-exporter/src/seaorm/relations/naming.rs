@@ -104,6 +104,21 @@ pub(in crate::seaorm) fn infer_field_name_from_fk_column(
     }
 }
 
+/// `name` as one part of a longer field name. `r#` escapes a whole identifier,
+/// so a part goes without it.
+pub(super) fn field_name_part(name: &str) -> String {
+    let field = sanitize_field_name(name);
+    match field.strip_prefix("r#") {
+        Some(part) => part.to_string(),
+        None => field,
+    }
+}
+
+/// Field name for a relation to many rows of `table`.
+pub(super) fn plural_field_name(table: &str) -> String {
+    sanitize_field_name(&pluralize(&field_name_part(table)))
+}
+
 pub(in crate::seaorm) fn pluralize(name: &str) -> String {
     if name.ends_with('s') {
         name.to_string()

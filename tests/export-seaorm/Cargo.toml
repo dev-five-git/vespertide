@@ -1,0 +1,14 @@
+# Outside the main workspace for the reason tests/runtime-sqlite is.
+[package]
+name = "export-seaorm"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+sea-orm = { version = "2.0.4", features = ["sqlx-sqlite", "runtime-tokio-native-tls", "macros"] }
+serde = { version = "1", features = ["derive"] }
+vespera = "0.11.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }

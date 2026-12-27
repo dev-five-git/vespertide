@@ -201,7 +201,7 @@ fn rel_path_to_module_segments(rel_path: &Path) -> Vec<String> {
             (file_name, "")
         };
         let stem = stem.strip_suffix(".vespertide").unwrap_or(stem);
-        segments.push(sanitize_filename(stem));
+        segments.push(seaorm_module_name(&sanitize_filename(stem)));
     }
 
     segments
@@ -297,11 +297,15 @@ fn build_output_path(root: &Path, rel_path: &Path, orm: Orm) -> PathBuf {
     let mut out = root.to_path_buf();
 
     // Reconstruct path with sanitized file name
-    for component in rel_path.components() {
-        if let std::path::Component::Normal(name) = component {
-            out.push(name);
-        } else {
-            out.push(component.as_os_str());
+    let directories = rel_path.components().count().saturating_sub(1);
+    for (index, component) in rel_path.components().enumerate() {
+        match (orm, component) {
+            // A directory is a Rust module too, under the name `mod.rs` declares.
+            // The file name goes through the same rule below.
+            (Orm::SeaOrm, std::path::Component::Normal(name)) if index < directories => {
+                out.push(seaorm_module_name(&name.to_string_lossy()));
+            }
+            _ => out.push(component.as_os_str()),
         }
     }
 
