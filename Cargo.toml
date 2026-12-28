@@ -98,9 +98,9 @@ vespertide-macro = { path = "crates/vespertide-macro", version = "=0.6.0" }
 vespertide-naming = { path = "crates/vespertide-naming", version = "=0.6.0" }
 vespertide-planner = { path = "crates/vespertide-planner", version = "=0.6.0" }
 vespertide-query = { path = "crates/vespertide-query", version = "=0.6.0" }
-vespertide-exporter = { path = "crates/vespertide-exporter", version = "=0.6.0" }
+vespertide-exporter = { path = "crates/vespertide-exporter", version = "=0.7.0" }
 vespertide-lsp = { path = "crates/vespertide-lsp", version = "=0.6.0" }
-vespertide-cli = { path = "crates/vespertide-cli", version = "=0.6.0" }
+vespertide-cli = { path = "crates/vespertide-cli", version = "=0.7.0" }
 
 [profile.dev]
 debug = 1  # Line tables only — faster DWARF generation for large codegen output
