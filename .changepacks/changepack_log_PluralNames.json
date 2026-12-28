@@ -1,0 +1,1 @@
+{"changes":{"crates/vespertide-exporter/Cargo.toml":"Minor","crates/vespertide-cli/Cargo.toml":"Minor"},"note":"SeaORM, Django, GORM으로 내보낼 때 ch, sh, x로 끝나는 이름의 복수형을 바로잡는다(#224). saved_searchs가 saved_searches가 된다. 다시 내보내면 관계 필드의 이름이 바뀌므로 Minor로 올린다.","date":"2026-12-27T06:22:50.397Z"}

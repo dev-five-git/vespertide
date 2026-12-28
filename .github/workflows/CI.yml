@@ -574,7 +574,22 @@ jobs:
           git push origin "$TAG"
         shell: bash
 
+      # The action only bumps an extension that is already listed upstream, so
+      # until the one-time registration lands there is nothing for it to do.
+      - name: Check the upstream registration
+        id: registered
+        run: |
+          LIST=$(curl -fsSL --retry 3 https://raw.githubusercontent.com/zed-industries/extensions/main/extensions.toml)
+          if grep -qxF '[vespertide]' <<< "$LIST"; then
+            echo "listed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "listed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::vespertide is not registered in zed-industries/extensions yet, so no PR was opened (#227)"
+          fi
+        shell: bash
+
       - name: Open PR to zed-industries/extensions
+        if: steps.registered.outputs.listed == 'true'
         uses: huacnlee/zed-extension-action@v2
         with:
           extension-name: vespertide

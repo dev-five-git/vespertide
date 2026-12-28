@@ -640,6 +640,18 @@ fn test_pluralize() {
     assert_eq!(pluralize("café_category"), "café_categories");
 }
 
+/// A sound that an `s` can not follow takes `es` (#224).
+#[rstest]
+#[case::ch("saved_search", "saved_searches")]
+#[case::sh("wish", "wishes")]
+#[case::x("message_box", "message_boxes")]
+#[case::ch_read_as_k("epoch", "epochs")]
+#[case::ch_read_as_k_at_the_end("fin_tech", "fin_techs")]
+#[case::h_alone("graph", "graphs")]
+fn pluralize_adds_es_after_a_hissing_sound(#[case] name: &str, #[case] plural: &str) {
+    assert_eq!(pluralize(name), plural);
+}
+
 #[test]
 fn test_resolve_fk_target_deep_chain() {
     use vespertide_core::{ColumnType, SimpleColumnType};
