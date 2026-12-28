@@ -2794,7 +2794,7 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "vespertide"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "sea-orm",
  "tokio",
@@ -2804,7 +2804,7 @@ dependencies = [
 
 [[package]]
 name = "vespertide-cli"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -2837,7 +2837,7 @@ dependencies = [
 
 [[package]]
 name = "vespertide-config"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "clap",
  "schemars",
@@ -2847,7 +2847,7 @@ dependencies = [
 
 [[package]]
 name = "vespertide-core"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "criterion",
  "proptest",
@@ -2862,7 +2862,7 @@ dependencies = [
 
 [[package]]
 name = "vespertide-exporter"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "clap",
  "criterion",
@@ -2892,7 +2892,7 @@ dependencies = [
 
 [[package]]
 name = "vespertide-loader"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "rayon",
@@ -2908,7 +2908,7 @@ dependencies = [
 
 [[package]]
 name = "vespertide-lsp"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "criterion",
  "dashmap",
@@ -2939,7 +2939,7 @@ dependencies = [
 
 [[package]]
 name = "vespertide-macro"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -2959,7 +2959,7 @@ dependencies = [
 
 [[package]]
 name = "vespertide-naming"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "criterion",
  "proptest",
@@ -2978,7 +2978,7 @@ dependencies = [
 
 [[package]]
 name = "vespertide-planner"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "criterion",
  "insta",
@@ -2993,7 +2993,7 @@ dependencies = [
 
 [[package]]
 name = "vespertide-query"
-version = "0.5.1"
+version = "0.6.0"
 dependencies = [
  "criterion",
  "insta",
