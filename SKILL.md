@@ -351,7 +351,7 @@ Both columns with `"primary_key": true` create a single composite primary key:
 | Integer | `0` | Native JSON number |
 | Float | `0.0` | Native JSON number |
 | SQL function | `"NOW()"` | No quotes around function |
-| UUID generation | `"gen_random_uuid()"` | PostgreSQL |
+| UUID generation | `"gen_random_uuid()"` | Written for each database. A `uuid` column gets 16 bytes on MySQL and SQLite, as SeaORM reads them. For an ORM that keeps UUIDs as text on SQLite, write `"lower(hex(randomblob(16)))"` |
 
 ---
 

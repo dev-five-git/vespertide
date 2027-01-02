@@ -23,9 +23,10 @@
 
 use super::helpers::{
     TIMESTAMP_FUNCTION_SPELLINGS, UUID_FUNCTION_SPELLINGS, convert_default_for_backend,
-    find_last_top_level_cast, matches_any_spelling,
+    find_column_in_schema, find_last_top_level_cast, matches_any_spelling,
 };
 use super::types::DatabaseBackend;
+use vespertide_core::{ColumnType, TableDef};
 
 /// Keywords that only occur in a *composite* SQL expression.
 ///
@@ -44,11 +45,33 @@ const COMPOSITE_SQL_KEYWORDS: [&str; 11] = [
 ///   a single simple literal (or one of the portable function spellings).
 ///   Anything composite passes through untouched.
 #[must_use]
-pub(crate) fn convert_fill_with_for_backend(fill: &str, backend: DatabaseBackend) -> String {
+pub(crate) fn convert_fill_with_for_backend(
+    fill: &str,
+    column_type: &ColumnType,
+    backend: DatabaseBackend,
+) -> String {
     if backend == DatabaseBackend::Postgres || !is_simple_literal_fill(fill) {
         return fill.to_string();
     }
-    convert_default_for_backend(fill, backend)
+    convert_default_for_backend(fill, column_type, backend)
+}
+
+/// [`convert_fill_with_for_backend`] for a column that is already in `schema`.
+///
+/// An unknown column leaves `fill` as written: `PostgreSQL` takes it verbatim
+/// anyway, and the other backends refuse the action for want of the column.
+#[must_use]
+pub(crate) fn convert_fill_for_column(
+    fill: &str,
+    schema: &[TableDef],
+    table: &str,
+    column: &str,
+    backend: DatabaseBackend,
+) -> String {
+    match find_column_in_schema(schema, table, column) {
+        Some(found) => convert_fill_with_for_backend(fill, &found.r#type, backend),
+        None => fill.to_string(),
+    }
 }
 
 /// Whether `fill` is safe to hand to [`convert_default_for_backend`], i.e. it
@@ -116,7 +139,27 @@ fn contains_composite_keyword(value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{col, table_def};
     use rstest::rstest;
+    use vespertide_core::SimpleColumnType;
+
+    fn text() -> ColumnType {
+        ColumnType::Simple(SimpleColumnType::Text)
+    }
+
+    /// The column decides what a generated UUID looks like.
+    #[rstest]
+    #[case::known("id", "randomblob(16)")]
+    #[case::unknown("other", "gen_random_uuid()")]
+    fn a_fill_follows_the_column_it_goes_into(#[case] column: &str, #[case] expected: &str) {
+        let id = col("id", ColumnType::Simple(SimpleColumnType::Uuid));
+        let schema = [table_def("item", vec![id], vec![])];
+        let fill = "gen_random_uuid()";
+        assert_eq!(
+            convert_fill_for_column(fill, &schema, "item", column, DatabaseBackend::Sqlite),
+            expected
+        );
+    }
 
     /// The three reported corruptions, at the unit level: every backend must
     /// hand back the expression byte-for-byte.
@@ -135,7 +178,7 @@ mod tests {
             DatabaseBackend::Sqlite,
         ] {
             assert_eq!(
-                convert_fill_with_for_backend(fill, backend),
+                convert_fill_with_for_backend(fill, &text(), backend),
                 fill,
                 "{backend:?} must not rewrite a fill_with expression"
             );
@@ -151,7 +194,7 @@ mod tests {
     #[case("0")]
     fn postgres_never_rewrites(#[case] fill: &str) {
         assert_eq!(
-            convert_fill_with_for_backend(fill, DatabaseBackend::Postgres),
+            convert_fill_with_for_backend(fill, &text(), DatabaseBackend::Postgres),
             fill
         );
     }
@@ -176,7 +219,10 @@ mod tests {
         #[case] backend: DatabaseBackend,
         #[case] expected: &str,
     ) {
-        assert_eq!(convert_fill_with_for_backend(fill, backend), expected);
+        assert_eq!(
+            convert_fill_with_for_backend(fill, &text(), backend),
+            expected
+        );
     }
 
     #[rstest]

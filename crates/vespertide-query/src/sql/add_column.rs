@@ -1,11 +1,11 @@
 use sea_query::{Alias, Expr, Query, Table, TableAlterStatement};
 
-use vespertide_core::{ColumnDef, TableDef};
+use vespertide_core::{ColumnDef, DefaultValue, TableDef};
 
 use super::fill_with::convert_fill_with_for_backend;
 use super::helpers::{
     build_create_enum_type_sql, build_sea_column_def_with_table, build_sqlite_temp_table_create,
-    convert_default_for_backend, normalize_enum_default, normalize_fill_with,
+    convert_default_for_backend, is_generated_uuid, normalize_enum_default, normalize_fill_with,
     recreate_indexes_after_rebuild, require_table_in_schema,
 };
 use super::rename_table::build_rename_table;
@@ -78,10 +78,10 @@ pub fn build_add_column(
             columns_alias.push(alias);
         }
         let fill_expr = if let Some(fill) = normalize_fill_with(fill_with) {
-            let converted = convert_fill_with_for_backend(fill, backend);
+            let converted = convert_fill_with_for_backend(fill, &column.r#type, backend);
             Expr::cust(normalize_enum_default(&column.r#type, &converted))
         } else if let Some(def) = &column.default {
-            let converted = convert_default_for_backend(&def.to_sql(), backend);
+            let converted = convert_default_for_backend(&def.to_sql(), &column.r#type, backend);
             Expr::cust(normalize_enum_default(&column.r#type, &converted))
         } else {
             Expr::cust("NULL")
@@ -119,21 +119,33 @@ pub fn build_add_column(
         stmts.push(BuiltQuery::Raw(create_type_sql));
     }
 
+    // MySQL refuses to add a column whose default differs per row (error 1674),
+    // so the rows are filled in between, as for a column without a default.
+    let generated = column
+        .default
+        .as_ref()
+        .map(DefaultValue::to_sql)
+        .filter(|default| backend == DatabaseBackend::MySql && is_generated_uuid(default));
+
     // If adding NOT NULL without default, we need special handling
     let needs_backfill = !column.nullable && column.default.is_none() && fill_with.is_some();
 
-    if needs_backfill {
+    if needs_backfill || generated.is_some() {
         // Add as nullable first
         let mut temp_col = column.clone();
         temp_col.nullable = true;
+        temp_col.default = None;
 
         stmts.push(BuiltQuery::AlterTable(Box::new(
             build_add_column_alter_for_backend(backend, table, &temp_col),
         )));
 
         // Backfill with provided value
-        if let Some(fill) = normalize_fill_with(fill_with) {
-            let fill = convert_fill_with_for_backend(fill, backend);
+        if let Some(fill) = generated
+            .as_deref()
+            .or_else(|| normalize_fill_with(fill_with))
+        {
+            let fill = convert_fill_with_for_backend(fill, &column.r#type, backend);
             let update_stmt = Query::update()
                 .table(Alias::new(table))
                 .value(Alias::new(&column.name), Expr::cust(fill))
@@ -141,7 +153,7 @@ pub fn build_add_column(
             stmts.push(BuiltQuery::Update(Box::new(update_stmt)));
         }
 
-        // Set NOT NULL
+        // Set NOT NULL, and the default that was left out
         let not_null_col = build_sea_column_def_with_table(backend, table, column);
         let alter_not_null = Table::alter()
             .table(Alias::new(table))
@@ -272,6 +284,34 @@ mod tests {
         with_settings!({ snapshot_suffix => format!("add_column_{}", title) }, {
             assert_snapshot!(joined_sql(backend, &result));
         });
+    }
+
+    /// `MySQL` refuses the default in `ADD COLUMN` (error 1674), so it comes last.
+    #[rstest]
+    #[case::not_null(false, " NOT NULL")]
+    #[case::nullable(true, "")]
+    fn mysql_fills_generated_uuids_row_by_row(#[case] nullable: bool, #[case] not_null: &str) {
+        let mut column =
+            ColumnDef::new("code", ColumnType::Simple(SimpleColumnType::Uuid), nullable);
+        column.default = Some("gen_random_uuid()".into());
+
+        let add = |backend| {
+            let queries = build_add_column(backend, "part", &column, None, &[], &[]).unwrap();
+            let sql: Vec<String> = queries.iter().map(|query| query.build(backend)).collect();
+            sql
+        };
+
+        assert_eq!(
+            add(DatabaseBackend::MySql),
+            [
+                "ALTER TABLE `part` ADD COLUMN `code` binary(16)".to_owned(),
+                "UPDATE `part` SET `code` = (UUID_TO_BIN(UUID()))".to_owned(),
+                format!(
+                    "ALTER TABLE `part` MODIFY COLUMN `code` binary(16){not_null} DEFAULT ((UUID_TO_BIN(UUID())))"
+                ),
+            ]
+        );
+        assert_eq!(add(DatabaseBackend::Postgres).len(), 1);
     }
 
     #[test]

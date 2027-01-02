@@ -1,6 +1,6 @@
 use vespertide_core::TableDef;
 
-use super::fill_with::convert_fill_with_for_backend;
+use super::fill_with::convert_fill_for_column;
 use super::helpers::{
     build_mysql_modify_column_with, build_pg_alter_column_sql, build_sqlite_modify_column_with,
     normalize_fill_with, quote_ident,
@@ -35,7 +35,8 @@ pub fn build_modify_column_nullable(
     }
     // If changing to NOT NULL, first update existing NULL values if fill_with is provided
     else if !nullable && let Some(fill_value) = normalize_fill_with(fill_with) {
-        let fill_value = convert_fill_with_for_backend(fill_value, backend);
+        let fill_value =
+            convert_fill_for_column(fill_value, current_schema, table, column, backend);
         let quoted_table = quote_ident(table, backend);
         let quoted_column = quote_ident(column, backend);
         let update_sql = format!(
