@@ -1,5 +1,6 @@
 use vespertide_core::TableDef;
 
+use super::fill_with::convert_fill_for_column;
 use super::helpers::{
     build_mysql_modify_column_with, build_pg_alter_column_sql, build_sqlite_modify_column_with,
     find_column_in_schema, normalize_enum_default, quote_ident,
@@ -14,8 +15,8 @@ use crate::error::QueryError;
 /// value (F15 backfill option β). The update uses identifier quoting
 /// appropriate for the backend and treats `value` as a raw SQL expression
 /// (already-quoted literals for strings, bare expressions like `NOW()` for
-/// functions). When `backfill` is `None` the action behaves exactly as in
-/// v0.2.0 — only the schema is touched, existing rows keep their values.
+/// functions), adapted to the backend as `fill_with` is. When `backfill` is
+/// `None` the action behaves exactly as in v0.2.0 — only the schema is touched, existing rows keep their values.
 pub fn build_modify_column_default(
     backend: DatabaseBackend,
     table: &str,
@@ -82,6 +83,7 @@ pub fn build_modify_column_default(
     if let Some(value) = backfill {
         let quoted_table = quote_ident(table, backend);
         let quoted_column = quote_ident(column, backend);
+        let value = convert_fill_for_column(value, current_schema, table, column, backend);
         let update_sql = format!("UPDATE {quoted_table} SET {quoted_column} = {value}");
         queries.push(BuiltQuery::Raw(RawSql::uniform(update_sql)));
     }
@@ -511,6 +513,28 @@ mod tests {
         assert!(sql.contains("SET"));
         assert!(sql.contains("status"));
         assert!(sql.contains("'active'"));
+    }
+
+    #[rstest]
+    #[case::postgres(DatabaseBackend::Postgres, "= NOW()")]
+    #[case::mysql(DatabaseBackend::MySql, "= CURRENT_TIMESTAMP")]
+    #[case::sqlite(DatabaseBackend::Sqlite, "= CURRENT_TIMESTAMP")]
+    fn backfill_speaks_the_backend_dialect(#[case] backend: DatabaseBackend, #[case] tail: &str) {
+        let seen_at = col(
+            "seen_at",
+            ColumnType::Simple(SimpleColumnType::Timestamptz),
+            true,
+        );
+        let schema = [table_def("visit", vec![seen_at], vec![])];
+        let now = Some("NOW()");
+        let queries =
+            build_modify_column_default(backend, "visit", "seen_at", now, now, &schema, &[])
+                .unwrap();
+        let update = queries.last().unwrap().build(backend);
+        assert!(
+            update.starts_with("UPDATE") && update.ends_with(tail),
+            "{update}"
+        );
     }
 
     /// `backfill` is a raw SQL expression slot, so it is interpolated
