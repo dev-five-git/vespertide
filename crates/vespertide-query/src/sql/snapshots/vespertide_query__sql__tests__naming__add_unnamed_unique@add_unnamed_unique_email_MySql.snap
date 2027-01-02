@@ -1,5 +1,6 @@
 ---
-source: crates/vespertide-query/src/sql/mod.rs
+source: crates/vespertide-query/src/sql/tests/naming.rs
 expression: sql
 ---
+ALTER TABLE `user` MODIFY COLUMN `email` varchar(768)
 CREATE UNIQUE INDEX `uq_user__email` ON `user` (`email`)

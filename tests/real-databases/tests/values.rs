@@ -1,4 +1,8 @@
 //! Values the database fills in have to be ones the application can read back.
+#![expect(
+    clippy::unused_async_trait_impl,
+    reason = "the SeaORM entity macros expand to async methods without an await"
+)]
 
 use sea_orm::entity::prelude::*;
 use serde_json::{Value, json};

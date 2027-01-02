@@ -249,7 +249,7 @@ Up to 0.5 a file without a `strategy` meant "delete" (or "set to NULL" for forei
 | Database | Identifier Quoting | Notes |
 |----------|-------------------|-------|
 | PostgreSQL | `"identifier"` | Full feature support |
-| MySQL | `` `identifier` `` | Full feature support |
+| MySQL | `` `identifier` `` | 8.0.17 or later. A `text` column in a key is stored as the longest `varchar` the key can hold (768 characters on its own); longer values are refused |
 | SQLite | `"identifier"` | Full feature support |
 
 ## ORM Export
