@@ -105,7 +105,13 @@ async fn a_key_is_added_to_text_that_is_there() {
             "type": "replace_constraint", "table": "project",
             "from": { "type": "unique", "columns": ["code"] },
             "to": { "type": "unique", "columns": ["code", "id"] }
-        }
+        },
+        {
+            "type": "replace_constraint", "table": "project",
+            "from": { "type": "unique", "columns": ["code", "id"] },
+            "to": { "type": "unique", "columns": ["code"] }
+        },
+        { "type": "remove_constraint", "table": "project", "constraint": { "type": "unique", "columns": ["code"] } }
     ]);
     for it in databases().await {
         it.migrate(std::slice::from_ref(&init)).await.unwrap();
@@ -123,6 +129,11 @@ async fn a_key_is_added_to_text_that_is_there() {
             .texts(r#"SELECT "code" FROM "project" ORDER BY "id""#)
             .await;
         assert_eq!(codes, ["A", "a", "empty", "none"], "{:?}", it.backend());
+
+        // Out of the key, the column takes any length again.
+        let long = "a".repeat(5000);
+        let sql = format!(r#"INSERT INTO "project" ("id", "code") VALUES (5, '{long}')"#);
+        it.run(&sql).await.unwrap();
         it.close().await;
     }
 }
