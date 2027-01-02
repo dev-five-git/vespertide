@@ -11,10 +11,11 @@
 #                               (cargo-flamegraph profile churns the workspace indexer)
 # Build / test the excluded crates standalone:
 #   cargo test --manifest-path tests/runtime-sqlite/Cargo.toml
+#   cargo test --manifest-path tests/real-databases/Cargo.toml (needs its compose.yml)
 #   cargo build --manifest-path examples/app/Cargo.toml
 #   cargo run --release --manifest-path tools/lsp-profile/Cargo.toml -- --workload synthetic
 members = ["crates/*", "fuzz", "bridge/*"]
-exclude = ["apps/zed-extension", "examples/app", "tests/export-seaorm", "tests/runtime-sqlite", "tools/lsp-profile"]
+exclude = ["apps/zed-extension", "examples/app", "tests/export-seaorm", "tests/real-databases", "tests/runtime-sqlite", "tools/lsp-profile"]
 default-members = [
     "crates/vespertide",
     "crates/vespertide-cli",

@@ -1,0 +1,1 @@
+{"changes":{"crates/vespertide/Cargo.toml":"Patch"},"note":"MySQL에서 vespertide_migration!이 첫 단계부터 실패하던 것을 고친다. 적용한 버전을 적는 표의 id를 TEXT로 만들면서 기본값을 주어 MySQL이 거절했다(오류 1101).","date":"2027-01-02T16:06:42.042Z"}

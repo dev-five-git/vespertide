@@ -168,6 +168,15 @@ fn identifier_quote(backend: DatabaseBackend) -> char {
     }
 }
 
+/// Type of the version table's `id` column. `MySQL` refuses a default on `TEXT`.
+fn version_id_type(backend: DatabaseBackend) -> &'static str {
+    if matches!(backend, DatabaseBackend::MySql) {
+        "VARCHAR(255)"
+    } else {
+        "TEXT"
+    }
+}
+
 /// Whether a `SQLite` migration recreates a table: `SQLite` cannot alter most of
 /// a table in place, so the generator copies it to `<table>_temp`, drops the
 /// original and renames the copy.
@@ -279,15 +288,17 @@ pub async fn run_embedded_migrations_with_options(
     let backend = pool.get_database_backend();
     let q = identifier_quote(backend);
 
+    let id_type = version_id_type(backend);
+
     let create_table_sql = format!(
-        "CREATE TABLE IF NOT EXISTS {q}{version_table}{q} (version INTEGER PRIMARY KEY, id TEXT DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)"
+        "CREATE TABLE IF NOT EXISTS {q}{version_table}{q} (version INTEGER PRIMARY KEY, id {id_type} DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)"
     );
     let stmt = Statement::from_string(backend, create_table_sql);
     pool.execute_raw(stmt)
         .await
         .map_err(|e| database_error(format!("Failed to create version table: {e}"), e))?;
 
-    let alter_sql = format!("ALTER TABLE {q}{version_table}{q} ADD COLUMN id TEXT DEFAULT ''");
+    let alter_sql = format!("ALTER TABLE {q}{version_table}{q} ADD COLUMN id {id_type} DEFAULT ''");
     let stmt = Statement::from_string(backend, alter_sql);
     let _ = pool.execute_raw(stmt).await;
 
@@ -514,7 +525,7 @@ mod tests {
     use super::{
         EmbeddedMigration, MigrationRuntimeOptions, collect_version_ids, database_error,
         has_pending, identifier_quote, in_txn_timeout_sql, newly_dangling, pre_txn_timeout_sql,
-        rebuilds_table, split_sql_blob,
+        rebuilds_table, split_sql_blob, version_id_type,
     };
 
     #[test]
@@ -548,6 +559,13 @@ mod tests {
         assert_eq!(identifier_quote(DatabaseBackend::MySql), '`');
         assert_eq!(identifier_quote(DatabaseBackend::Postgres), '"');
         assert_eq!(identifier_quote(DatabaseBackend::Sqlite), '"');
+    }
+
+    #[test]
+    fn version_ids_have_a_type_that_takes_a_default() {
+        assert_eq!(version_id_type(DatabaseBackend::MySql), "VARCHAR(255)");
+        assert_eq!(version_id_type(DatabaseBackend::Postgres), "TEXT");
+        assert_eq!(version_id_type(DatabaseBackend::Sqlite), "TEXT");
     }
 
     #[test]

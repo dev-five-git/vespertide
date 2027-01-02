@@ -30,6 +30,7 @@ vespertide/
 ├── examples/app/             # Example project with models/migrations (out-of-workspace)
 ├── tools/lsp-profile/        # LSP synthetic / realistic workload + latency profiler (out-of-workspace)
 ├── fuzz/                     # cargo-fuzz targets (4 targets, see FUZZING section)
+├── tests/real-databases/     # Migrates PostgreSQL, MySQL and SQLite servers through the runtime (out-of-workspace); every change to emitted SQL needs a test here
 ├── tests/runtime-sqlite/     # vespertide-macro runtime SQLite tests (out-of-workspace)
 ├── tests/export-seaorm/      # Compiles and queries a fresh SeaORM export (out-of-workspace); add shapes a snapshot cannot judge
 ├── schemas/                  # Generated JSON Schemas for IDE support
@@ -500,7 +501,7 @@ Both JSON and YAML are supported for model and migration files. Loaders accept `
 - Two-tier line policy (CI-enforced via `scripts/check-line-budget.sh`): production-only `.rs` ≤ 1000 lines; files carrying test code (`tests/` dir or inline `#[cfg(test)] mod tests {}`) ≤ 1200 lines
 - Migration replay pattern: baseline always reconstructed from history (raw SQL actions are opaque to replay)
 - Wire format stability: JSON output of every newtype, action, and config struct must remain byte-identical to 0.1.x. Verify via the schema-drift command in COMMANDS section.
-- `tools/lsp-profile`, `examples/app`, `tests/export-seaorm`, and `tests/runtime-sqlite` are out-of-workspace crates (separate `Cargo.lock`); see root `Cargo.toml` comment for the rationale
+- `tools/lsp-profile`, `examples/app`, `tests/export-seaorm`, `tests/real-databases`, and `tests/runtime-sqlite` are out-of-workspace crates (separate `Cargo.lock`); see root `Cargo.toml` comment for the rationale
 
 ## RELEASE PROCESS
 
