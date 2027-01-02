@@ -144,7 +144,7 @@ mod tests {
     use vespertide_core::SimpleColumnType;
 
     fn text() -> ColumnType {
-        SimpleColumnType::Text.into()
+        ColumnType::Simple(SimpleColumnType::Text)
     }
 
     /// The column decides what a generated UUID looks like.
@@ -152,7 +152,7 @@ mod tests {
     #[case::known("id", "randomblob(16)")]
     #[case::unknown("other", "gen_random_uuid()")]
     fn a_fill_follows_the_column_it_goes_into(#[case] column: &str, #[case] expected: &str) {
-        let id = col("id", SimpleColumnType::Uuid.into());
+        let id = col("id", ColumnType::Simple(SimpleColumnType::Uuid));
         let schema = [table_def("item", vec![id], vec![])];
         let fill = "gen_random_uuid()";
         assert_eq!(

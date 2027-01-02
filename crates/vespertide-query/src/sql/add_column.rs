@@ -291,7 +291,8 @@ mod tests {
     #[case::not_null(false, " NOT NULL")]
     #[case::nullable(true, "")]
     fn mysql_fills_generated_uuids_row_by_row(#[case] nullable: bool, #[case] not_null: &str) {
-        let mut column = ColumnDef::new("code", SimpleColumnType::Uuid.into(), nullable);
+        let mut column =
+            ColumnDef::new("code", ColumnType::Simple(SimpleColumnType::Uuid), nullable);
         column.default = Some("gen_random_uuid()".into());
 
         let add = |backend| {
