@@ -16,7 +16,7 @@ mod sqlite_rebuild;
 /// - ForeignKey/PrimaryKey constraints: Uses temp table approach (recreate table without column)
 ///
 /// `SQLite` doesn't cascade constraint drops when a column is dropped, and `MySQL`
-/// only partly: see [`mysql::build_drop_constraints`].
+/// only partly, so they are dropped first.
 pub fn build_delete_column(
     backend: DatabaseBackend,
     table: &str,
