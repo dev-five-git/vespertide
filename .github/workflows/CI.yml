@@ -129,6 +129,21 @@ jobs:
       - name: Run pg_query (real PG parser) property test
         run: cargo test -p vespertide-query --test sql_pg_query --release
 
+  # The gates above stop at the parser for PostgreSQL and MySQL. This one applies
+  # migrations to real servers through the runtime and reads the rows back.
+  real-databases:
+    name: PostgreSQL, MySQL and SQLite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
+      - name: Start the servers
+        run: docker compose -f tests/real-databases/compose.yml up -d --wait
+      - name: Test
+        run: cargo test --manifest-path tests/real-databases/Cargo.toml
+
   # cargo-deny enforces license/advisory/multiple-version policy; cargo-semver-checks blocks accidental semver-major API changes.
   deny:
     name: cargo-deny
@@ -207,6 +222,7 @@ jobs:
       - test
       - test-parallelism
       - sql-validity
+      - real-databases
       - doc
       - schema-drift
       - insta-pending
