@@ -1,0 +1,1 @@
+{"changes":{"crates/vespertide-query/Cargo.toml":"Patch"},"note":"MySQL에서 외래 키나 CHECK가 걸린 열을 지우면 실패하던 것을 고친다(오류 1828, 3959). 여러 열로 된 기본키와 고유키는 PostgreSQL처럼 열과 함께 지운다. 전에는 남은 열만으로 더 좁은 고유키가 남아, 맞던 줄이 거절될 수 있었다.","date":"2027-01-02T16:56:50.466Z"}

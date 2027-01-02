@@ -6,6 +6,7 @@ use super::helpers::build_drop_index_query;
 use super::types::{BuiltQuery, DatabaseBackend};
 
 mod direct;
+mod mysql;
 mod sqlite_rebuild;
 
 /// Build SQL to delete a column, optionally with DROP TYPE for enum columns (`PostgreSQL`).
@@ -14,7 +15,8 @@ mod sqlite_rebuild;
 /// - Unique/Index constraints: Dropped via DROP INDEX
 /// - ForeignKey/PrimaryKey constraints: Uses temp table approach (recreate table without column)
 ///
-/// `SQLite` doesn't cascade constraint drops when a column is dropped.
+/// `SQLite` doesn't cascade constraint drops when a column is dropped, and `MySQL`
+/// only partly: see [`mysql::build_drop_constraints`].
 pub fn build_delete_column(
     backend: DatabaseBackend,
     table: &str,
@@ -38,6 +40,12 @@ pub fn build_delete_column(
         )
     {
         return sqlite_queries;
+    }
+
+    if backend == DatabaseBackend::MySql
+        && let Some(table_def) = current_schema.iter().find(|t| t.name == table)
+    {
+        stmts.extend(mysql::build_drop_constraints(table_def, column));
     }
 
     stmts.extend(build_direct_delete_column(table, column, column_type));
