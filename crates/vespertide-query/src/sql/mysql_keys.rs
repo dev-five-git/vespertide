@@ -21,10 +21,12 @@ const FIXED_BYTES: u32 = 16;
 
 /// An action as `MySQL` has to run it.
 pub(super) struct Adapted {
-    /// Statements that give columns their length before the action adds a key.
+    /// Statements that fit columns into a key before the action adds it.
     pub before: Vec<BuiltQuery>,
     pub action: MigrationAction,
     pub schema: Vec<TableDef>,
+    /// Statements that let columns grow once the action has dropped a key.
+    pub after: Vec<BuiltQuery>,
 }
 
 /// Rewrites an action on an existing table that has `text` in a key. `None` when
@@ -37,65 +39,94 @@ pub(super) fn adapt(
     let Some(index) = schema.iter().position(|it| Some(it.name.as_str()) == name) else {
         return Ok(None);
     };
-    let table = &schema[index];
-    let next = table_after(table, action);
-    let (current, planned) = (stored_columns(table), stored_columns(&next));
-    if current == table.columns && planned == next.columns {
+    // While a key is replaced, columns have to fit both the old and the new one.
+    let (meanwhile, next) = tables_during_and_after(&schema[index], action);
+    let fitted = stored_columns(&meanwhile);
+    if fitted == meanwhile.columns {
         return Ok(None);
     }
 
-    let mut adapted = Adapted {
-        before: Vec::new(),
-        action: action.clone(),
-        schema: schema.to_vec(),
-    };
+    let current = stored_columns(&schema[index]);
+    let mut action = action.clone();
+    let mut schema = schema.to_vec();
     if let MigrationAction::ModifyColumnType {
         column, new_type, ..
-    } = &mut adapted.action
+    } = &mut action
     {
         // The statement that changes the type gives the length as well.
-        for changed in planned.into_iter().filter(|it| it.name == *column) {
+        for changed in fitted.into_iter().filter(|it| it.name == *column) {
             *new_type = changed.r#type;
         }
-        adapted.schema[index].columns = current;
-        return Ok(Some(adapted));
+        schema[index].columns = current;
+        return Ok(Some(Adapted {
+            before: Vec::new(),
+            action,
+            schema,
+            after: Vec::new(),
+        }));
     }
-    adapted.schema[index].columns = planned;
-    for (old, new) in current.iter().zip(&adapted.schema[index].columns) {
-        if old != new {
-            adapted.before.push(build_mysql_modify_column_with(
-                &table.name,
-                &new.name,
-                &adapted.schema,
-                "MySQL requires current schema information to add a key",
-                |_| {},
-            )?);
-        }
-    }
-    Ok(Some(adapted))
+    let after = change_types(&fitted, stored_columns(&next), index, &mut schema)?;
+    let before = change_types(&current, fitted, index, &mut schema)?;
+    Ok(Some(Adapted {
+        before,
+        action,
+        schema,
+        after,
+    }))
 }
 
-/// `table` with the keys and the type `action` is about to give it.
-fn table_after(table: &TableDef, action: &MigrationAction) -> TableDef {
-    let mut next = table.clone();
-    match action {
-        MigrationAction::AddConstraint { constraint, .. } => {
-            next.constraints.push(constraint.clone());
-        }
-        MigrationAction::ReplaceConstraint { from, to, .. } => {
-            next.constraints.retain(|it| !it.same_as(from));
-            next.constraints.push(to.clone());
-        }
-        MigrationAction::ModifyColumnType {
-            column, new_type, ..
-        } => {
-            for changed in next.columns.iter_mut().filter(|it| it.name == *column) {
-                changed.r#type = new_type.clone();
-            }
-        }
-        _ => {}
+/// Statements that turn the columns `from` into `to`, which `schema` gets too.
+fn change_types(
+    from: &[ColumnDef],
+    to: Vec<ColumnDef>,
+    index: usize,
+    schema: &mut [TableDef],
+) -> Result<Vec<BuiltQuery>, QueryError> {
+    schema[index].columns = to;
+    let table = &schema[index];
+    let changed = from
+        .iter()
+        .zip(&table.columns)
+        .filter(|(old, new)| old != new);
+    changed
+        .map(|(_, new)| {
+            let needs = "MySQL requires current schema information to change a key";
+            build_mysql_modify_column_with(&table.name, &new.name, schema, needs, |_| {})
+        })
+        .collect()
+}
+
+/// `table` while `action` runs, with the keys it adds next to the ones it drops,
+/// and once it is done.
+fn tables_during_and_after(table: &TableDef, action: &MigrationAction) -> (TableDef, TableDef) {
+    let (mut during, mut after) = (table.clone(), table.clone());
+    if let MigrationAction::RemoveConstraint {
+        constraint: dropped,
+        ..
     }
-    next
+    | MigrationAction::ReplaceConstraint { from: dropped, .. } = action
+    {
+        after.constraints.retain(|it| !it.same_as(dropped));
+    }
+    for next in [&mut during, &mut after] {
+        match action {
+            MigrationAction::AddConstraint {
+                constraint: added, ..
+            }
+            | MigrationAction::ReplaceConstraint { to: added, .. } => {
+                next.constraints.push(added.clone());
+            }
+            MigrationAction::ModifyColumnType {
+                column, new_type, ..
+            } => {
+                for changed in next.columns.iter_mut().filter(|it| it.name == *column) {
+                    changed.r#type = new_type.clone();
+                }
+            }
+            _ => {}
+        }
+    }
+    (during, after)
 }
 
 /// The columns of `table` in the types `MySQL` stores them in.
@@ -254,18 +285,46 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_replaced_key_only_changes_what_differs() {
+    /// The old key is still there when the new one needs room, and the other way round.
+    #[rstest]
+    #[case::narrower(
+        &["code"], &["id", "code"],
+        &["MODIFY COLUMN `code` varchar(764)", "DROP INDEX", "CREATE UNIQUE INDEX"]
+    )]
+    #[case::wider(
+        &["id", "code"], &["code"],
+        &["DROP INDEX", "CREATE UNIQUE INDEX", "MODIFY COLUMN `code` varchar(768)"]
+    )]
+    #[case::without_it(
+        &["code"], &["id"],
+        &["DROP INDEX", "CREATE UNIQUE INDEX", "MODIFY COLUMN `code` text"]
+    )]
+    #[case::just_as_long(&["code"], &["code"], &["DROP INDEX", "CREATE UNIQUE INDEX"])]
+    fn a_replaced_key_is_never_too_long(
+        #[case] from: &[&str],
+        #[case] to: &[&str],
+        #[case] expected: &[&str],
+    ) {
         let replace = json!({
-            "type": "replace_constraint", "table": "item",
-            "from": unique(&["code"]), "to": unique(&["id", "code"])
+            "type": "replace_constraint", "table": "item", "from": unique(from), "to": unique(to)
         });
-        let sql = run(replace, &[item(&json!([unique(&["code"])]))]);
-        assert!(sql[0].contains("`code` varchar(764)"), "{sql:?}");
+        let sql = run(replace, &[item(&json!([unique(from)]))]);
+        assert_eq!(sql.len(), expected.len(), "{sql:?}");
+        for (sql, expected) in sql.iter().zip(expected) {
+            assert!(sql.contains(expected), "{sql} is not {expected}");
+        }
+    }
+
+    #[test]
+    fn a_column_out_of_its_key_is_text_again() {
+        let remove = json!({ "type": "remove_constraint", "table": "item", "constraint": unique(&["code"]) });
+        let sql = run(remove, &[item(&json!([unique(&["code"])]))]);
         assert_eq!(
-            sql.iter().filter(|it| it.contains("MODIFY")).count(),
-            1,
-            "{sql:?}"
+            sql,
+            [
+                "ALTER TABLE `item` DROP INDEX `uq_item__code`",
+                "ALTER TABLE `item` MODIFY COLUMN `code` text NOT NULL DEFAULT ('')"
+            ]
         );
     }
 

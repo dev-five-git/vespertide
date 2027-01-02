@@ -70,6 +70,7 @@ pub fn build_action_queries_with_pending(
             &adapted.schema,
             pending_constraints,
         )?);
+        queries.extend(adapted.after);
         return Ok(queries);
     }
     build_for_backend(backend, action, current_schema, pending_constraints)
