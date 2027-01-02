@@ -212,7 +212,31 @@ fn test_convert_default_for_backend(
     #[case] backend: DatabaseBackend,
     #[case] expected: &str,
 ) {
-    let result = convert_default_for_backend(default, backend);
+    let result = convert_default_for_backend(default, &SimpleColumnType::Text.into(), backend);
+    assert_eq!(result, expected);
+}
+
+/// A `uuid` column takes the 16 bytes an ORM binds; the text spelling stays text.
+#[rstest]
+#[case::postgres("gen_random_uuid()", DatabaseBackend::Postgres, "gen_random_uuid()")]
+#[case::mysql("gen_random_uuid()", DatabaseBackend::MySql, "(UUID_TO_BIN(UUID()))")]
+#[case::sqlite("UUID()", DatabaseBackend::Sqlite, "randomblob(16)")]
+#[case::text_spelling_mysql(
+    "lower(hex(randomblob(16)))",
+    DatabaseBackend::MySql,
+    "(UUID_TO_BIN(UUID()))"
+)]
+#[case::text_spelling_sqlite(
+    "LOWER(hex(randomblob(16)))",
+    DatabaseBackend::Sqlite,
+    "lower(hex(randomblob(16)))"
+)]
+fn a_uuid_column_gets_sixteen_bytes(
+    #[case] default: &str,
+    #[case] backend: DatabaseBackend,
+    #[case] expected: &str,
+) {
+    let result = convert_default_for_backend(default, &SimpleColumnType::Uuid.into(), backend);
     assert_eq!(result, expected);
 }
 
@@ -279,7 +303,7 @@ fn test_convert_default_for_backend_type_cast(
     #[case] backend: DatabaseBackend,
     #[case] expected: &str,
 ) {
-    let result = convert_default_for_backend(default, backend);
+    let result = convert_default_for_backend(default, &SimpleColumnType::Text.into(), backend);
     assert_eq!(result, expected);
 }
 
@@ -405,7 +429,7 @@ fn test_convert_default_for_backend_cast_chain(
     #[case] expected: &str,
 ) {
     assert_eq!(
-        convert_default_for_backend("'x'::text::json", backend),
+        convert_default_for_backend("'x'::text::json", &SimpleColumnType::Json.into(), backend),
         expected
     );
 }
@@ -420,7 +444,7 @@ fn test_convert_default_for_backend_type_cast_extra(
     #[case] backend: DatabaseBackend,
     #[case] expected: &str,
 ) {
-    let result = convert_default_for_backend(default, backend);
+    let result = convert_default_for_backend(default, &SimpleColumnType::Text.into(), backend);
     assert_eq!(result, expected);
 }
 

@@ -225,7 +225,10 @@ pub(crate) fn to_sea_fk_action(action: &ReferenceAction) -> ForeignKeyAction {
 /// input, case-insensitively, so they can never rewrite part of a larger
 /// expression.
 pub(super) const UUID_FUNCTION_SPELLINGS: [&str; 3] =
-    ["gen_random_uuid()", "uuid()", "lower(hex(randomblob(16)))"];
+    ["gen_random_uuid()", "uuid()", SQLITE_TEXT_UUID];
+
+/// A UUID as 32 hexadecimal digits on `SQLite`.
+const SQLITE_TEXT_UUID: &str = "lower(hex(randomblob(16)))";
 
 /// Function spellings meaning "current timestamp". Same whole-input matching
 /// rule as [`UUID_FUNCTION_SPELLINGS`].
@@ -244,19 +247,50 @@ pub(super) fn matches_any_spelling(value: &str, spellings: &[&str]) -> bool {
     spellings.iter().any(|s| value.eq_ignore_ascii_case(s))
 }
 
+/// Whether `default` generates a new UUID for every row.
+pub(super) fn is_generated_uuid(default: &str) -> bool {
+    matches_any_spelling(default, &UUID_FUNCTION_SPELLINGS)
+}
+
+/// The expression that generates a UUID for a column of `column_type`.
+///
+/// A `uuid` column holds 16 bytes on `MySQL` (`binary(16)`), and SeaORM reads and
+/// binds 16 bytes on `SQLite`. Any other column gets the UUID as text. ORMs that
+/// keep UUIDs as text on `SQLite` can ask for it by spelling the default
+/// `lower(hex(randomblob(16)))`, which is left alone there.
+fn generated_uuid(
+    spelling: &str,
+    column_type: &ColumnType,
+    backend: DatabaseBackend,
+) -> &'static str {
+    let is_uuid = matches!(column_type, ColumnType::Simple(SimpleColumnType::Uuid));
+    match backend {
+        DatabaseBackend::Postgres => "gen_random_uuid()",
+        DatabaseBackend::MySql if is_uuid => "(UUID_TO_BIN(UUID()))",
+        DatabaseBackend::MySql => "(UUID())",
+        DatabaseBackend::Sqlite if is_uuid && !spelling.eq_ignore_ascii_case(SQLITE_TEXT_UUID) => {
+            "randomblob(16)"
+        }
+        DatabaseBackend::Sqlite => SQLITE_TEXT_UUID,
+    }
+}
+
 /// Convert a default value string to the appropriate backend-specific expression
 ///
 /// This is for a column **DEFAULT** — a single literal or function call the
 /// generator is free to canonicalise. It is *not* safe for a raw SQL
 /// expression slot such as `fill_with`; see
 /// [`super::fill_with::convert_fill_with_for_backend`].
-pub(crate) fn convert_default_for_backend(default: &str, backend: DatabaseBackend) -> String {
+///
+/// `column_type` is the column the value goes into: what a generated UUID looks
+/// like depends on it.
+pub(crate) fn convert_default_for_backend(
+    default: &str,
+    column_type: &ColumnType,
+    backend: DatabaseBackend,
+) -> String {
     if matches_any_spelling(default, &UUID_FUNCTION_SPELLINGS) {
-        return match backend {
-            DatabaseBackend::Postgres => "gen_random_uuid()".to_string(),
-            DatabaseBackend::MySql => "(UUID())".to_string(),
-            DatabaseBackend::Sqlite => "lower(hex(randomblob(16)))".to_string(),
-        };
+        return generated_uuid(default, column_type, backend).to_string();
     }
 
     if matches_any_spelling(default, &TIMESTAMP_FUNCTION_SPELLINGS) {
@@ -465,7 +499,7 @@ pub(crate) fn build_sea_column_def_with_table(
 
     if let Some(default) = &column.default {
         let default_str = default.to_sql();
-        let converted = convert_default_for_backend(&default_str, backend);
+        let converted = convert_default_for_backend(&default_str, &column.r#type, backend);
 
         // Auto-quote enum default values if the value is a string and needs quoting
         let final_default =

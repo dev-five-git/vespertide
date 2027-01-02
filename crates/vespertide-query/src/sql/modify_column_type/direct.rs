@@ -277,7 +277,8 @@ fn preserve_mysql_column_attributes(col: &mut SeaColumnDef, context: &DirectBuil
         }
         if let Some(default) = &column_def.default {
             let default_str = default.to_sql();
-            let converted = convert_default_for_backend(&default_str, context.backend);
+            let converted =
+                convert_default_for_backend(&default_str, context.new_type, context.backend);
             let final_default = normalize_enum_default(context.new_type, &converted);
             col.default(sea_query::Expr::cust(final_default));
         }
