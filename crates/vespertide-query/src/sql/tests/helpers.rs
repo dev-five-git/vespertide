@@ -212,7 +212,11 @@ fn test_convert_default_for_backend(
     #[case] backend: DatabaseBackend,
     #[case] expected: &str,
 ) {
-    let result = convert_default_for_backend(default, &SimpleColumnType::Text.into(), backend);
+    let result = convert_default_for_backend(
+        default,
+        &ColumnType::Simple(SimpleColumnType::Text),
+        backend,
+    );
     assert_eq!(result, expected);
 }
 
@@ -236,7 +240,11 @@ fn a_uuid_column_gets_sixteen_bytes(
     #[case] backend: DatabaseBackend,
     #[case] expected: &str,
 ) {
-    let result = convert_default_for_backend(default, &SimpleColumnType::Uuid.into(), backend);
+    let result = convert_default_for_backend(
+        default,
+        &ColumnType::Simple(SimpleColumnType::Uuid),
+        backend,
+    );
     assert_eq!(result, expected);
 }
 
@@ -303,7 +311,11 @@ fn test_convert_default_for_backend_type_cast(
     #[case] backend: DatabaseBackend,
     #[case] expected: &str,
 ) {
-    let result = convert_default_for_backend(default, &SimpleColumnType::Text.into(), backend);
+    let result = convert_default_for_backend(
+        default,
+        &ColumnType::Simple(SimpleColumnType::Text),
+        backend,
+    );
     assert_eq!(result, expected);
 }
 
@@ -429,7 +441,11 @@ fn test_convert_default_for_backend_cast_chain(
     #[case] expected: &str,
 ) {
     assert_eq!(
-        convert_default_for_backend("'x'::text::json", &SimpleColumnType::Json.into(), backend),
+        convert_default_for_backend(
+            "'x'::text::json",
+            &ColumnType::Simple(SimpleColumnType::Json),
+            backend
+        ),
         expected
     );
 }
@@ -444,7 +460,11 @@ fn test_convert_default_for_backend_type_cast_extra(
     #[case] backend: DatabaseBackend,
     #[case] expected: &str,
 ) {
-    let result = convert_default_for_backend(default, &SimpleColumnType::Text.into(), backend);
+    let result = convert_default_for_backend(
+        default,
+        &ColumnType::Simple(SimpleColumnType::Text),
+        backend,
+    );
     assert_eq!(result, expected);
 }
 
