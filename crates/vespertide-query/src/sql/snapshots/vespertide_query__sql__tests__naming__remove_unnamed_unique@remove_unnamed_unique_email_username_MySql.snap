@@ -1,5 +1,7 @@
 ---
-source: crates/vespertide-query/src/sql/mod.rs
+source: crates/vespertide-query/src/sql/tests/naming.rs
 expression: sql
 ---
 ALTER TABLE `user` DROP INDEX `uq_user__email_username`
+ALTER TABLE `user` MODIFY COLUMN `email` text
+ALTER TABLE `user` MODIFY COLUMN `username` text

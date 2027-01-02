@@ -2,4 +2,4 @@
 source: crates/vespertide-query/src/sql/create_table.rs
 expression: sql
 ---
-CREATE TABLE `users` ( `id` int NOT NULL AUTO_INCREMENT, PRIMARY KEY (`id`) )
+CREATE TABLE `users` ( `id` int NOT NULL AUTO_INCREMENT, PRIMARY KEY (`id`) ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin

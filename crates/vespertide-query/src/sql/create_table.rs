@@ -16,6 +16,11 @@ pub(crate) fn build_create_table_for_backend(
     constraints: &[TableConstraint],
 ) -> TableCreateStatement {
     let mut stmt = Table::create().table(Alias::new(table)).to_owned();
+    if matches!(backend, DatabaseBackend::MySql) {
+        // Compare text as the other databases do. The server's default takes
+        // `abc` and `ABC` for the same key, `utf8mb4_bin` `a` and `a `.
+        stmt.character_set("utf8mb4").collate("utf8mb4_0900_bin");
+    }
     add_create_table_columns(&mut stmt, backend, table, columns, constraints);
     add_create_table_constraints(&mut stmt, backend, table, columns, constraints);
     stmt
@@ -220,9 +225,12 @@ pub fn build_create_table(
         columns: columns.to_vec(),
         constraints: constraints.to_vec(),
     };
-    let normalized = table_def.normalize().map_err(|e| {
+    let mut normalized = table_def.normalize().map_err(|e| {
         QueryError::SchemaError(format!("Failed to normalize table '{table}': {e}"))
     })?;
+    if matches!(backend, DatabaseBackend::MySql) {
+        normalized.columns = super::mysql_keys::stored_columns(&normalized);
+    }
 
     // Use normalized columns and constraints for SQL generation
     let columns = &normalized.columns;
@@ -421,7 +429,7 @@ mod tests {
     )]
     #[case::mysql(
         DatabaseBackend::MySql,
-        "CONSTRAINT `ages_in_order` CHECK (age_min <= age_max))"
+        "CONSTRAINT `ages_in_order` CHECK (age_min <= age_max)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin"
     )]
     #[case::sqlite(
         DatabaseBackend::Sqlite,

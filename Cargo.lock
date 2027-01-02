@@ -3003,6 +3003,7 @@ dependencies = [
  "rstest",
  "rusqlite",
  "sea-query",
+ "serde_json",
  "serial_test",
  "sqlparser",
  "thiserror 2.0.24",

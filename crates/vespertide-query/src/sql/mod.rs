@@ -10,6 +10,7 @@ pub mod modify_column_comment;
 pub mod modify_column_default;
 pub mod modify_column_nullable;
 pub mod modify_column_type;
+mod mysql_keys;
 pub mod raw_sql;
 pub mod remap_enum_values;
 pub mod remove_constraint;
@@ -53,11 +54,33 @@ pub fn build_action_queries(
 /// `pending_constraints` are constraints that exist in the logical schema but haven't been
 /// physically created as database indexes yet. This is used by `SQLite` temp table rebuilds
 /// to avoid recreating indexes that will be created by future `AddConstraint` actions.
+pub fn build_action_queries_with_pending(
+    backend: DatabaseBackend,
+    action: &MigrationAction,
+    current_schema: &[TableDef],
+    pending_constraints: &[TableConstraint],
+) -> Result<Vec<BuiltQuery>, QueryError> {
+    if matches!(backend, DatabaseBackend::MySql)
+        && let Some(adapted) = mysql_keys::adapt(action, current_schema)?
+    {
+        let mut queries = adapted.before;
+        queries.extend(build_for_backend(
+            backend,
+            &adapted.action,
+            &adapted.schema,
+            pending_constraints,
+        )?);
+        queries.extend(adapted.after);
+        return Ok(queries);
+    }
+    build_for_backend(backend, action, current_schema, pending_constraints)
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "flat 16-variant MigrationAction dispatcher kept inline so the variant→builder mapping stays auditable; extracting individual arms scatters the routing logic"
 )]
-pub fn build_action_queries_with_pending(
+fn build_for_backend(
     backend: DatabaseBackend,
     action: &MigrationAction,
     current_schema: &[TableDef],

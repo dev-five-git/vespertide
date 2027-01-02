@@ -2,4 +2,4 @@
 source: crates/vespertide-query/src/sql/create_table.rs
 expression: sql
 ---
-CREATE TABLE `users` ( `id` int, `email` text, PRIMARY KEY (`id`), UNIQUE KEY `uq_users__uq_email` (`email`) )
+CREATE TABLE `users` ( `id` int, `email` varchar(768), PRIMARY KEY (`id`), UNIQUE KEY `uq_users__uq_email` (`email`) ) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin
