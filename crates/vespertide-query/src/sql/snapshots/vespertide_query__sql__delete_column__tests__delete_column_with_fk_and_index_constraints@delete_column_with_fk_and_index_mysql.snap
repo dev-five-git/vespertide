@@ -1,5 +1,6 @@
 ---
-source: crates/vespertide-query/src/sql/delete_column.rs
+source: crates/vespertide-query/src/sql/delete_column/mod.rs
 expression: sql
 ---
+ALTER TABLE `orders` DROP FOREIGN KEY `fk_orders__user_id`;
 ALTER TABLE `orders` DROP COLUMN `user_id`

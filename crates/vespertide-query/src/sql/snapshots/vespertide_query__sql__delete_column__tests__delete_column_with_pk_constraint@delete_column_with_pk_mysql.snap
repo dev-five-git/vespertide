@@ -1,5 +1,6 @@
 ---
-source: crates/vespertide-query/src/sql/delete_column.rs
+source: crates/vespertide-query/src/sql/delete_column/mod.rs
 expression: sql
 ---
+ALTER TABLE `order_items` DROP PRIMARY KEY;
 ALTER TABLE `order_items` DROP COLUMN `product_id`
