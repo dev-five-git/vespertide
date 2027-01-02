@@ -116,3 +116,34 @@ async fn old_rows_get_generated_uuids() {
         it.close().await;
     }
 }
+
+#[tokio::test]
+async fn a_backfill_is_written_for_each_database() {
+    let init = json!([{
+        "type": "create_table", "table": "visit",
+        "columns": [
+            { "name": "id", "type": "integer", "nullable": false },
+            { "name": "seen_at", "type": "timestamptz", "nullable": true }
+        ],
+        "constraints": [{ "type": "primary_key", "columns": ["id"] }]
+    }]);
+    let next = json!([{
+        "type": "modify_column_default", "table": "visit", "column": "seen_at",
+        "new_default": "NOW()", "backfill": "NOW()"
+    }]);
+    for it in databases().await {
+        it.migrate(std::slice::from_ref(&init)).await.unwrap();
+        it.run(r#"INSERT INTO "visit" ("id") VALUES (1)"#)
+            .await
+            .unwrap();
+
+        let done = it.migrate(&[init.clone(), next.clone()]).await;
+        done.unwrap_or_else(|e| panic!("{:?}: {e}", it.backend()));
+
+        let left = it
+            .rows(r#"SELECT 1 FROM "visit" WHERE "seen_at" IS NULL"#)
+            .await;
+        assert!(left.is_empty(), "{:?}", it.backend());
+        it.close().await;
+    }
+}

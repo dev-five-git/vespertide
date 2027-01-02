@@ -1,0 +1,1 @@
+{"changes":{"crates/vespertide-query/Cargo.toml":"Patch"},"note":"기본값을 바꾸면서 기존 줄을 채우는 backfill도 fill_with처럼 DB마다 맞게 바꾼다. NOW()를 적으면 SQLite에서 실패하고, gen_random_uuid()를 적으면 MySQL과 SQLite에서 실패하던 것을 고친다. 조건식처럼 복잡한 식은 전처럼 적은 그대로 내보낸다.","date":"2027-01-02T16:57:07.308Z"}
